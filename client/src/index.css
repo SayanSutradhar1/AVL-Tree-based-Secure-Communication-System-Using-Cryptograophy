@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --color-bg:        #0a0a0f;
+  --color-surface:   rgba(255,255,255,0.04);
+  --color-border:    rgba(255,255,255,0.08);
+  --color-primary:   hsl(258,80%,65%);
+  --color-primary-d: hsl(258,70%,50%);
+  --color-text:      #f1f1f5;
+  --color-muted:     rgba(241,241,245,0.5);
+  --color-success:   #10b981;
+  --color-danger:    #ef4444;
+  --color-warning:   #f59e0b;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root {
+  height: 100%;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
+
+/* ── Glassmorphism card ── */
+.glass {
+  background: var(--color-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+}
+
+/* ── Glow button ── */
+.btn-primary {
+  background: linear-gradient(135deg, hsl(258,80%,60%), hsl(280,70%,55%));
+  color: #fff;
+  font-weight: 600;
+  border: none;
+  border-radius: 10px;
+  padding: 0.6rem 1.4rem;
+  cursor: pointer;
+  transition: opacity .2s, transform .15s, box-shadow .2s;
+  box-shadow: 0 0 20px hsla(258,80%,65%,0.25);
+}
+.btn-primary:hover { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 0 32px hsla(258,80%,65%,0.4); }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--color-border);
+  color: var(--color-muted);
+  border-radius: 10px;
+  padding: 0.6rem 1.4rem;
+  cursor: pointer;
+  transition: border-color .2s, color .2s, background .2s;
+}
+.btn-ghost:hover { border-color: rgba(255,255,255,0.25); color: var(--color-text); background: rgba(255,255,255,0.06); }
+
+.btn-danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #fff;
+  font-weight: 600;
+  border: none;
+  border-radius: 10px;
+  padding: 0.6rem 1.4rem;
+  cursor: pointer;
+  transition: opacity .2s, transform .15s;
+}
+.btn-danger:hover { opacity: 0.88; transform: translateY(-1px); }
+
+/* ── Input ── */
+.input {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-text);
+  padding: 0.6rem 1rem;
+  width: 100%;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+  font-family: inherit;
+  font-size: 14px;
+}
+.input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px hsla(258,80%,65%,0.15); }
+.input::placeholder { color: var(--color-muted); }
+
+/* ── Badge ── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.badge-purple { background: hsla(258,80%,65%,0.18); color: hsl(258,80%,75%); border: 1px solid hsla(258,80%,65%,0.25); }
+.badge-green  { background: hsla(160,70%,40%,0.18); color: #34d399; border: 1px solid hsla(160,70%,40%,0.25); }
+.badge-red    { background: hsla(0,70%,50%,0.18);   color: #f87171; border: 1px solid hsla(0,70%,50%,0.25); }
+.badge-yellow { background: hsla(40,90%,50%,0.18);  color: #fbbf24; border: 1px solid hsla(40,90%,50%,0.25); }
+
+/* ── Animations ── */
+@keyframes fadeIn   { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+@keyframes slideIn  { from { opacity:0; transform:translateX(-12px); } to { opacity:1; transform:none; } }
+@keyframes pulse-glow { 0%,100% { box-shadow:0 0 0 0 hsla(258,80%,65%,0); } 50% { box-shadow:0 0 0 8px hsla(258,80%,65%,0.15); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.animate-fade   { animation: fadeIn .3s ease both; }
+.animate-slide  { animation: slideIn .25s ease both; }
+.animate-spin   { animation: spin 1s linear infinite; }
