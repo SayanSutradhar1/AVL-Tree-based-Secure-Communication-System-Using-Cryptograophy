@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { ShieldCheck, ArrowLeft } from 'lucide-react';
-import { createUser } from '../../api/userApi';
+import { createUser, loginUser } from '../../api/userApi';
 import { useUser } from '../../context/UserContext';
 import Spinner from '../../components/shared/Spinner';
 
@@ -12,7 +12,7 @@ export default function UserLogin() {
   const [tab, setTab]           = useState<'new' | 'existing'>('new');
   const [username, setUsername] = useState('');
   const [email, setEmail]       = useState('');
-  const [userId, setUserId]     = useState('');
+  const [existingEmail, setExistingEmail] = useState('');
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
 
@@ -32,11 +32,18 @@ export default function UserLogin() {
     } finally { setLoading(false); }
   };
 
-  const handleExisting = (e: FormEvent<HTMLFormElement>) => {
+  const handleExisting = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!userId.trim()) return;
-    login({ userId: userId.trim(), username: userId.trim().slice(0, 8) + '…' });
-    navigate('/user/home');
+    if (!existingEmail.trim()) return;
+    setError(''); setLoading(true);
+    try {
+      const { data } = await loginUser(existingEmail.trim());
+      login({ userId: data.userId, username: data.username });
+      navigate('/user/home');
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { error?: string } }; message: string };
+      setError(e.response?.data?.error ?? e.message);
+    } finally { setLoading(false); }
   };
 
   return (
@@ -90,11 +97,13 @@ export default function UserLogin() {
           ) : (
             <form onSubmit={handleExisting} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div>
-                <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>YOUR USER ID</label>
-                <input className="input" placeholder="Paste your MongoDB user ID" value={userId} onChange={e => setUserId(e.target.value)} required />
+                <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>EMAIL</label>
+                <input className="input" type="email" placeholder="alice@example.com" value={existingEmail} onChange={e => setExistingEmail(e.target.value)} required />
               </div>
-              <p style={{ fontSize: 12, color: 'var(--color-muted)' }}>Your userId was shown when you registered.</p>
-              <button className="btn-primary" type="submit">Continue →</button>
+              {error && <p style={{ fontSize: 12, color: 'var(--color-danger)' }}>{error}</p>}
+              <button className="btn-primary" type="submit" disabled={loading} style={{ marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                {loading ? <><Spinner size={14} /> Loading…</> : 'Continue →'}
+              </button>
             </form>
           )}
         </div>

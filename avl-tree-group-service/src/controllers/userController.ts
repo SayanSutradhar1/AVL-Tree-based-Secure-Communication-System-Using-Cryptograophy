@@ -30,6 +30,25 @@ export const createUser = handle(async (req, res) => {
   });
 });
 
+/**
+ * POST /api/users/login
+ * Body: { email }
+ *
+ * Logins an existing user by their email.
+ */
+export const loginUser = handle(async (req, res) => {
+  const { email } = req.body as { email: string };
+  const user = await UserModel.findOne({ email }).lean();
+  if (!user) { res.status(404).json({ error: "User not found with this email" }); return; }
+  res.json({
+    userId:    user._id.toString(),
+    username:  user.username,
+    email:     user.email,
+    groups:    user.groups,
+    createdAt: user.createdAt,
+  });
+});
+
 /** GET /api/users — List all users. */
 export const listUsers = handle(async (_req, res) => {
   const users = await UserModel.find().select("-__v").lean();

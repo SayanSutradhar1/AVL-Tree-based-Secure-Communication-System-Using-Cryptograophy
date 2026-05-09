@@ -11,7 +11,7 @@ export async function connectDB(): Promise<void> {
     "mongodb://localhost:27017/avl_secure_comm";
 
   mongoose.connection.on("connected", () =>
-    console.log(`[db] ✅  MongoDB connected → ${uri}`)
+    console.log(`[db] ✅  MongoDB connected`)
   );
   mongoose.connection.on("error", (err) =>
     console.error("[db] ❌  MongoDB error:", err)
@@ -20,5 +20,7 @@ export async function connectDB(): Promise<void> {
     console.warn("[db] ⚠️   MongoDB disconnected")
   );
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri,{
+    dbName : process.env.DB_NAME!
+  });
 }
