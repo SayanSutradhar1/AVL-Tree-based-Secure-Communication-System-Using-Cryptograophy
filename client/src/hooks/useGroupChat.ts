@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import socket from '../socket/socket';
 import { getGroupMessages } from '../api/messageApi';
 import { listUsers } from '../api/userApi';
+import { leaveGroup as apiLeaveGroup } from '../api/groupApi';
 import type { ChatMessage, GroupSnapshot, UserData, RawMessage } from '../types';
 
 interface UseGroupChatReturn {
@@ -12,7 +13,7 @@ interface UseGroupChatReturn {
   error: string | null;
   sendMessage: (text: string) => void;
   decryptMessage: (msg: ChatMessage) => void;
-  leaveGroup: () => void;
+  leaveGroup: () => Promise<void>;
 }
 
 /**
@@ -125,10 +126,16 @@ export function useGroupChat(
     });
   }, [groupId, user]);
 
-  /** Explicitly leave the group — emits group:leave and disconnects socket. */
-  const leaveGroup = useCallback(() => {
-    socket.emit('group:leave', { groupId, userId: user?.userId });
-    socket.disconnect();
+  /** Explicitly leave the group — calls API and disconnects socket. */
+  const leaveGroup = useCallback(async () => {
+    if (!groupId || !user?.userId) return;
+    try {
+      await apiLeaveGroup(groupId, user.userId);
+    } catch (err) {
+      console.error('Failed to leave group:', err);
+    } finally {
+      socket.disconnect();
+    }
   }, [groupId, user]);
 
   return { groupInfo, userMap, messages, loading, error, sendMessage, decryptMessage, leaveGroup };

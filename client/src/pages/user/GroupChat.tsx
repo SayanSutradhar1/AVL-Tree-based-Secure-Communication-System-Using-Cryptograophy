@@ -31,8 +31,8 @@ export default function GroupChat() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
-  const handleLeave = () => {
-    leaveGroup();
+  const handleLeave = async () => {
+    await leaveGroup();
     navigate('/user/home');
   };
 
