@@ -99,9 +99,9 @@ sequenceDiagram
     end
 
     rect rgb(30, 60, 40)
-        Note over T,CE: Rekeying
-        T->>CE: generateKey() — new random key for every leaf
-        T->>CE: deriveKey(leftKey, rightKey) — HMAC-SHA256 for every internal node
+        Note over T,CE: Localized Rekeying
+        T->>CE: generateKey() — new random key for the NEW leaf only
+        T->>CE: deriveKey(leftKey, rightKey) — HMAC-SHA256 only for internal nodes on path to root
         Note over T: root.nodeKey = new group master key
     end
 
@@ -124,7 +124,7 @@ sequenceDiagram
   K_A (random)   K_B (random)
 ```
 
-> Every join randomises **all** leaf keys and re-derives the full chain →  
+> Every join adds a **single** new random leaf key and locally re-derives the chain up to the root →  
 > the new member cannot recover any previous group key (**backward secrecy**).
 
 ---
@@ -227,9 +227,9 @@ sequenceDiagram
     end
 
     rect rgb(30, 60, 40)
-        Note over T,CE: Rekeying
-        T->>CE: generateKey() — all remaining leaf keys randomised
-        T->>CE: deriveKey(l, r) — full bottom-up KEK re-derivation
+        Note over T,CE: Localized Rekeying
+        Note over T,CE: (No existing leaves are randomised)
+        T->>CE: deriveKey(l, r) — KEK re-derivation upward to the root
         Note over T: root.nodeKey = new group master key
     end
 
@@ -241,7 +241,7 @@ sequenceDiagram
 ```
 
 > After leaving, the user's leaf key is gone from the tree. Because the
-> internal KEK keys are derived **bottom-up from all remaining leaves**,
+> internal KEK keys are newly derived **upward along the path to the root**,
 > the departed user cannot compute any intermediate or root key →
 > **forward secrecy** is enforced.
 
@@ -275,10 +275,10 @@ sequenceDiagram
 | Lifecycle Event | Transport | Route | Controller | Service | lib |
 |----------------|-----------|-------|------------|---------|-----|
 | Create group | REST | `POST /api/groups` | `createGroup` | `groupService.createGroup` | `new AVLTree()` |
-| Join group | WS / REST | `group:join` / `POST …/join` | `joinGroup` | `groupService.addUser` | `AVLTree.insert` → `rekey` |
+| Join group | WS / REST | `group:join` / `POST …/join` | `joinGroup` | `groupService.addUser` | `AVLTree.insert` (local rekey) |
 | Send message | WS | `message:send` | _(inline socket)_ | `messageService.encrypt` | `cryptoEngine.encryptMessage` |
 | Read message | WS | `message:decrypt` | _(inline socket)_ | `messageService.decrypt` | `cryptoEngine.decryptMessage` |
-| Leave group | WS / REST | `group:leave` / `POST …/leave` | `leaveGroup` | `groupService.removeUser` | `AVLTree.delete` → `rekey` |
+| Leave group | WS / REST | `group:leave` / `POST …/leave` | `leaveGroup` | `groupService.removeUser` | `AVLTree.delete` (local rekey) |
 | Dissolve group | WS (auto) / REST | `group:leave` / `DELETE …` | `deleteGroup` | `groupService.deleteGroup` | Tree GC'd |
 
 ---

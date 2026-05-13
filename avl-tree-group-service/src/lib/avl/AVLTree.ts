@@ -170,9 +170,17 @@ export class AVLTree {
    *
    * @param node - The node whose height should be updated.
    */
-  private updateHeight(node: AVLNode): void {
+  private updateNodeState(node: AVLNode): void {
     node.height =
       1 + Math.max(this.getHeight(node.left), this.getHeight(node.right));
+
+    if (!node.isLeaf) {
+      if (node.left && node.right) {
+        node.nodeKey = deriveKey(node.left.nodeKey, node.right.nodeKey);
+      } else if (node.left || node.right) {
+        node.nodeKey = (node.left ?? node.right)!.nodeKey;
+      }
+    }
   }
 
   /**
@@ -231,8 +239,8 @@ export class AVLTree {
       this.root = x;
     }
 
-    this.updateHeight(y);
-    this.updateHeight(x);
+    this.updateNodeState(y);
+    this.updateNodeState(x);
     return x;
   }
 
@@ -274,8 +282,8 @@ export class AVLTree {
       this.root = y;
     }
 
-    this.updateHeight(x);
-    this.updateHeight(y);
+    this.updateNodeState(x);
+    this.updateNodeState(y);
     return y;
   }
 
@@ -300,7 +308,7 @@ export class AVLTree {
   private rebalanceUpward(start: AVLNode | null): void {
     let node = start;
     while (node) {
-      this.updateHeight(node);
+      this.updateNodeState(node);
       const bal = this.getBalance(node);
 
       if (bal > 1) {
@@ -370,7 +378,7 @@ export class AVLTree {
     if (!this.root) {
       this.root = new AVLNode(userId, true);
       this.log(`User "${userId}" is the sole member`);
-      this.rekey();
+      this.log(`Group key updated → ${this.groupKey.toString("hex").slice(0, 16)}…`);
       return;
     }
 
@@ -393,11 +401,11 @@ export class AVLTree {
       else oldParent.right = internal;
     }
 
-    this.updateHeight(internal);
+    this.updateNodeState(internal);
     this.rebalanceUpward(oldParent);
 
     this.log(`User "${userId}" added — tree rebalanced with AVL rotations`);
-    this.rekey();
+    this.log(`Group key updated → ${this.groupKey.toString("hex").slice(0, 16)}…`);
   }
 
   /**
@@ -450,7 +458,7 @@ export class AVLTree {
     }
 
     this.log(`User "${userId}" removed — tree rebalanced with AVL rotations`);
-    this.rekey();
+    this.log(`Group key updated → ${this.groupKey.toString("hex").slice(0, 16)}…`);
   }
 
   /**

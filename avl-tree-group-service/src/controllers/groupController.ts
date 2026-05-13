@@ -1,12 +1,16 @@
 import { Request, Response } from "express";
 import { groupService } from "../services/groupService";
-import { getIO } from "../socket/ioRef";
+import { getIO } from "../lib/socket/ioRef";
 import { UserModel } from "../models/User";
 
-const handle = (fn: (req: Request, res: Response) => Promise<void>) =>
+const handle =
+  (fn: (req: Request, res: Response) => Promise<void>) =>
   async (req: Request, res: Response): Promise<void> => {
-    try { await fn(req, res); }
-    catch (err: unknown) { res.status(400).json({ error: (err as Error).message }); }
+    try {
+      await fn(req, res);
+    } catch (err: unknown) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   };
 
 /** POST /api/groups — Create a new group (new AVLTree instance). */
@@ -29,7 +33,10 @@ export const listGroups = handle(async (_req, res) => {
 /** GET /api/groups/:groupId — Get group snapshot. */
 export const getGroup = handle(async (req, res) => {
   const group = await groupService.getGroup(req.params.groupId as string);
-  if (!group) { res.status(404).json({ error: "Group not found" }); return; }
+  if (!group) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
   res.json(group.toSnapshot());
 });
 
@@ -53,10 +60,10 @@ export const deleteGroup = handle(async (req, res) => {
  */
 export const joinGroup = handle(async (req, res) => {
   const { userId } = req.body as { userId: string };
-  const groupId    = req.params.groupId as string;
+  const groupId = req.params.groupId as string;
 
   const group = await groupService.addUser(groupId, userId);
-  const snap  = group.toSnapshot();
+  const snap = group.toSnapshot();
 
   const user = await UserModel.findById(userId);
 
@@ -64,16 +71,18 @@ export const joinGroup = handle(async (req, res) => {
   getIO()?.to(`group:${groupId}`).emit("group:updated", snap);
 
   // Broadcast a system message to notify users in the chat
-  getIO()?.to(`group:${groupId}`).emit("message:received", {
-    messageId: `sys-${Date.now()}-${userId}`,
-    groupId,
-    sender: "System",
-    encryptedPayload: { iv: "", encryptedData: "" },
-    keyEpoch: group.keyEpoch,
-    time: new Date().toLocaleTimeString(),
-    plaintext: `${user?.username || 'A user'} joined the group`,
-    isDecrypting: false,
-  });
+  getIO()
+    ?.to(`group:${groupId}`)
+    .emit("message:received", {
+      messageId: `sys-${Date.now()}-${userId}`,
+      groupId,
+      sender: "System",
+      encryptedPayload: { iv: "", encryptedData: "" },
+      keyEpoch: group.keyEpoch,
+      time: new Date().toLocaleTimeString(),
+      plaintext: `${user?.username || "A user"} joined the group`,
+      isDecrypting: false,
+    });
 
   res.json(snap);
 });
@@ -84,7 +93,7 @@ export const joinGroup = handle(async (req, res) => {
  */
 export const leaveGroup = handle(async (req, res) => {
   const { userId } = req.body as { userId: string };
-  const groupId    = req.params.groupId as string;
+  const groupId = req.params.groupId as string;
 
   const { group, dissolved } = await groupService.removeUser(groupId, userId);
 
@@ -96,16 +105,18 @@ export const leaveGroup = handle(async (req, res) => {
     const user = await UserModel.findById(userId);
 
     getIO()?.to(`group:${groupId}`).emit("group:updated", snap);
-    getIO()?.to(`group:${groupId}`).emit("message:received", {
-      messageId: `sys-${Date.now()}-${userId}`,
-      groupId,
-      sender: "System",
-      encryptedPayload: { iv: "", encryptedData: "" },
-      keyEpoch: group!.keyEpoch,
-      time: new Date().toLocaleTimeString(),
-      plaintext: `${user?.username || 'A user'} left the group`,
-      isDecrypting: false,
-    });
+    getIO()
+      ?.to(`group:${groupId}`)
+      .emit("message:received", {
+        messageId: `sys-${Date.now()}-${userId}`,
+        groupId,
+        sender: "System",
+        encryptedPayload: { iv: "", encryptedData: "" },
+        keyEpoch: group!.keyEpoch,
+        time: new Date().toLocaleTimeString(),
+        plaintext: `${user?.username || "A user"} left the group`,
+        isDecrypting: false,
+      });
     res.json(snap);
   }
 });
@@ -113,6 +124,9 @@ export const leaveGroup = handle(async (req, res) => {
 /** GET /api/groups/:groupId/logs — Audit log. */
 export const getGroupLogs = handle(async (req, res) => {
   const group = await groupService.getGroup(req.params.groupId as string);
-  if (!group) { res.status(404).json({ error: "Group not found" }); return; }
+  if (!group) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
   res.json({ logs: group.getLogs() });
 });

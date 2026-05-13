@@ -6,27 +6,29 @@ import { Server } from "socket.io";
 
 import { connectDB } from "./lib/db/connect";
 import { groupService } from "./services/groupService";
-import { setIO } from "./socket/ioRef";
+import { setIO } from "./lib/socket/ioRef";
 
-import groupRoutes   from "./routes/groupRoutes";
+import groupRoutes from "./routes/groupRoutes";
 import messageRoutes from "./routes/messageRoutes";
-import userRoutes    from "./routes/userRoutes";
-import { initSocketHandlers } from "./sockets/chatSocket";
+import userRoutes from "./routes/userRoutes";
+import { initSocketHandlers } from "./lib/socket/chatSocket";
 
-const app    = express();
+const app = express();
 const server = http.createServer(app);
 
 const io = new Server(server, { cors: { origin: "*" } });
 setIO(io);
 
-app.use(cors({
-  origin : process.env.CLIENT_URL!,
-  methods : ["GET", "POST", "PUT", "DELETE"],
-  credentials : true
-}));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL!,
+    methods: ["GET", "POST", "PUT", "DELETE"],
+    credentials: true,
+  }),
+);
 app.use(express.json());
 
-app.use("/api/users",  userRoutes);
+app.use("/api/users", userRoutes);
 app.use("/api/groups", groupRoutes);
 app.use("/api/groups", messageRoutes);
 

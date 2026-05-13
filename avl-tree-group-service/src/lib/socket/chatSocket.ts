@@ -1,12 +1,12 @@
 import { Server, Socket } from "socket.io";
-import { groupService } from "../services/groupService";
-import { messageService } from "../services/messageService";
+import { groupService } from "../../services/groupService";
+import { messageService } from "../../services/messageService";
 import type {
   GroupJoinPayload,
   GroupLeavePayload,
   MessageSendPayload,
   MessageDecryptPayload,
-} from "../types";
+} from "../../types";
 
 /**
  * Registers all Socket.IO event handlers.

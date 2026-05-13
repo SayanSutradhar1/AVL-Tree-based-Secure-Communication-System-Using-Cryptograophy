@@ -38,7 +38,7 @@ When a user joins or leaves, the system does not need to compute `N` new keys. B
 #### 2. Guaranteed Cryptographic Secrecy
 Because the Master Key is derived bottom-up:
 - **When someone leaves**: Their leaf is deleted. The path to the root is re-hashed without their input. They physically lack the cryptographic material to derive the new Master Key (Forward Secrecy).
-- **When someone joins**: All leaf keys are randomized, and the tree is re-hashed. The new user cannot guess the previous keys (Backward Secrecy).
+- **When someone joins**: The new user is assigned a fresh random leaf key, and only the path to the root is re-hashed. Existing leaves are unaffected. The new user cannot guess the previous keys because they lack the prior state of the internal nodes (Backward Secrecy).
 
 ---
 
