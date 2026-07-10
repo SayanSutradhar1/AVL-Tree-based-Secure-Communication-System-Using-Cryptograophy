@@ -1,0 +1,10 @@
+{
+    "scripts": {
+        "client" : "cd client && npm run dev",
+        "group-service" : "cd avl-tree-group-service && npm run dev",
+        "auth-service" : "cd avl-tree-auth-service && npm run dev",
+        "docker:up": "docker compose up -d --build",
+        "docker:down": "docker compose down",
+        "docker:logs": "docker compose logs -f"
+    }
+}

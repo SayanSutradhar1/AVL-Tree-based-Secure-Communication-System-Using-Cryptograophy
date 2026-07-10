@@ -4,6 +4,7 @@
 export interface UserData {
   userId: string;
   username: string;
+  token?: string;
 }
 
 /** A group summary object returned by the list / create / join APIs. */

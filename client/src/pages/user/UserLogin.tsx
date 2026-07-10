@@ -12,7 +12,9 @@ export default function UserLogin() {
   const [tab, setTab]           = useState<'new' | 'existing'>('new');
   const [username, setUsername] = useState('');
   const [email, setEmail]       = useState('');
+  const [password, setPassword] = useState('');
   const [existingEmail, setExistingEmail] = useState('');
+  const [existingPassword, setExistingPassword] = useState('');
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
 
@@ -23,8 +25,8 @@ export default function UserLogin() {
     e.preventDefault();
     setError(''); setLoading(true);
     try {
-      const { data } = await createUser(username.trim(), email.trim());
-      login({ userId: data.userId, username: data.username });
+      const { data } = await createUser(username.trim(), email.trim(), password);
+      login({ userId: data.userId, username: data.username, token: data.token });
       navigate('/user/home');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: string } }; message: string };
@@ -34,11 +36,11 @@ export default function UserLogin() {
 
   const handleExisting = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!existingEmail.trim()) return;
+    if (!existingEmail.trim() || !existingPassword) return;
     setError(''); setLoading(true);
     try {
-      const { data } = await loginUser(existingEmail.trim());
-      login({ userId: data.userId, username: data.username });
+      const { data } = await loginUser(existingEmail.trim(), existingPassword);
+      login({ userId: data.userId, username: data.username, token: data.token });
       navigate('/user/home');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: string } }; message: string };
@@ -89,6 +91,10 @@ export default function UserLogin() {
                 <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>EMAIL</label>
                 <input className="input" type="email" placeholder="alice@example.com" value={email} onChange={e => setEmail(e.target.value)} required />
               </div>
+              <div>
+                <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>PASSWORD</label>
+                <input className="input" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
+              </div>
               {error && <p style={{ fontSize: 12, color: 'var(--color-danger)' }}>{error}</p>}
               <button className="btn-primary" type="submit" disabled={loading} style={{ marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                 {loading ? <><Spinner size={14} /> Creating…</> : 'Create Account'}
@@ -99,6 +105,10 @@ export default function UserLogin() {
               <div>
                 <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>EMAIL</label>
                 <input className="input" type="email" placeholder="alice@example.com" value={existingEmail} onChange={e => setExistingEmail(e.target.value)} required />
+              </div>
+              <div>
+                <label style={{ fontSize: 12, color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 5 }}>PASSWORD</label>
+                <input className="input" type="password" placeholder="••••••••" value={existingPassword} onChange={e => setExistingPassword(e.target.value)} required />
               </div>
               {error && <p style={{ fontSize: 12, color: 'var(--color-danger)' }}>{error}</p>}
               <button className="btn-primary" type="submit" disabled={loading} style={{ marginTop: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
