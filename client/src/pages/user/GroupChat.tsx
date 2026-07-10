@@ -8,6 +8,7 @@ import MessageInput from '../../components/user/MessageInput';
 import GroupSidebar from '../../components/user/GroupSidebar';
 import Spinner from '../../components/shared/Spinner';
 import AVLTreeFlow from '../../components/avl/AVLTreeFlow';
+import GroupFileTransfer from '../../components/user/GroupFileTransfer';
 
 export default function GroupChat() {
   const { groupId } = useParams<{ groupId: string }>();
@@ -15,6 +16,7 @@ export default function GroupChat() {
   const navigate = useNavigate();
   const bottomRef = useRef<HTMLDivElement>(null);
   const [showTree, setShowTree] = useState(false);
+  const [activeView, setActiveView] = useState<'chat' | 'files'>('chat');
 
   const handleDissolved = useCallback(() => {
     navigate('/user/home');
@@ -46,12 +48,36 @@ export default function GroupChat() {
         <button className="btn-ghost" onClick={() => navigate('/user/home')} style={{ padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
           <ArrowLeft size={13} /> Back
         </button>
-        <div style={{ flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 15, flex: 1 }}>
           <span style={{ fontWeight: 700, fontSize: 15 }}>{groupInfo?.name ?? '…'}</span>
           {groupInfo && (
-            <span style={{ marginLeft: 10, fontSize: 11, color: 'var(--color-muted)' }}>
+            <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>
               {groupInfo.members?.length} member{groupInfo.members?.length !== 1 ? 's' : ''} · Epoch #{groupInfo.keyEpoch}
             </span>
+          )}
+          {groupInfo && (
+            <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 3, marginLeft: 15 }}>
+              <button
+                onClick={() => setActiveView('chat')}
+                style={{
+                  border: 'none', background: activeView === 'chat' ? 'var(--color-primary)' : 'transparent',
+                  color: activeView === 'chat' ? '#fff' : 'var(--color-muted)',
+                  padding: '3px 10px', borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s'
+                }}
+              >
+                Chat
+              </button>
+              <button
+                onClick={() => setActiveView('files')}
+                style={{
+                  border: 'none', background: activeView === 'files' ? 'var(--color-primary)' : 'transparent',
+                  color: activeView === 'files' ? '#fff' : 'var(--color-muted)',
+                  padding: '3px 10px', borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s'
+                }}
+              >
+                Secure Files
+              </button>
+            </div>
           )}
         </div>
         {groupInfo && (
@@ -67,32 +93,38 @@ export default function GroupChat() {
 
       {/* Body */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* Messages */}
+        {/* Messages / Files main container */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem' }}>
-            {loading ? (
-              <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '3rem' }}><Spinner /></div>
-            ) : error ? (
-              <p style={{ color: 'var(--color-danger)', textAlign: 'center', paddingTop: '2rem', fontSize: 13 }}>{error}</p>
-            ) : !messages.length ? (
-              <div style={{ textAlign: 'center', paddingTop: '4rem' }}>
-                <MessageSquare size={36} style={{ color: 'rgba(255,255,255,0.1)', marginBottom: 12 }} />
-                <p style={{ color: 'var(--color-muted)', fontSize: 14 }}>No messages yet. Say hello!</p>
+          {activeView === 'chat' ? (
+            <>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem' }}>
+                {loading ? (
+                  <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '3rem' }}><Spinner /></div>
+                ) : error ? (
+                  <p style={{ color: 'var(--color-danger)', textAlign: 'center', paddingTop: '2rem', fontSize: 13 }}>{error}</p>
+                ) : !messages.length ? (
+                  <div style={{ textAlign: 'center', paddingTop: '4rem' }}>
+                    <MessageSquare size={36} style={{ color: 'rgba(255,255,255,0.1)', marginBottom: 12 }} />
+                    <p style={{ color: 'var(--color-muted)', fontSize: 14 }}>No messages yet. Say hello!</p>
+                  </div>
+                ) : (
+                  messages.map(msg => (
+                    <MessageBubble
+                      key={msg.messageId}
+                      msg={msg}
+                      isMine={msg.sender === user?.userId}
+                      onDecrypt={decryptMessage}
+                    />
+                  ))
+                )}
+                <div ref={bottomRef} />
               </div>
-            ) : (
-              messages.map(msg => (
-                <MessageBubble
-                  key={msg.messageId}
-                  msg={msg}
-                  isMine={msg.sender === user?.userId}
-                  onDecrypt={decryptMessage}
-                />
-              ))
-            )}
-            <div ref={bottomRef} />
-          </div>
 
-          <MessageInput onSend={sendMessage} disabled={!groupInfo} />
+              <MessageInput onSend={sendMessage} disabled={!groupInfo} />
+            </>
+          ) : (
+            <GroupFileTransfer groupId={groupId!} />
+          )}
         </div>
 
         {/* Sidebar */}

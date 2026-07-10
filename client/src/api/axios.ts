@@ -2,6 +2,7 @@ import axios from 'axios';
 
 const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
 const authUrl = import.meta.env.VITE_AUTH_URL || backendUrl.replace(':5000', ':5050');
+const fileUrl = import.meta.env.VITE_FILE_URL || backendUrl.replace(':5000', ':5070');
 
 export const api = axios.create({
   baseURL: `${backendUrl}/api`,
@@ -13,8 +14,13 @@ export const authApi = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Request interceptor to inject the JWT token automatically
-api.interceptors.request.use((config) => {
+export const fileApi = axios.create({
+  baseURL: `${fileUrl}/api`,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+// Helper to inject authorization token
+const injectToken = (config: any) => {
   try {
     const userStr = localStorage.getItem('avl_user');
     if (userStr) {
@@ -27,8 +33,11 @@ api.interceptors.request.use((config) => {
     // Ignore parsing errors
   }
   return config;
-}, (error) => {
-  return Promise.reject(error);
-});
+};
+
+// Request interceptor to inject the JWT token automatically
+api.interceptors.request.use(injectToken, (error) => Promise.reject(error));
+authApi.interceptors.request.use(injectToken, (error) => Promise.reject(error));
+fileApi.interceptors.request.use(injectToken, (error) => Promise.reject(error));
 
 export default api;

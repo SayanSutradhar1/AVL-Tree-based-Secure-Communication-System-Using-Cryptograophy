@@ -117,12 +117,19 @@ export class GroupModel {
    * @param userId - MongoDB ObjectId string of the joining user.
    */
   async addMember(userId: string): Promise<void> {
+    const oldKeyHex = this.groupKey.toString("hex");
     this.tree.insert(userId);            // inserts leaf + rekeys
+    const newKeyHex = this.groupKey.toString("hex");
 
     this.doc.members.push(new Types.ObjectId(userId));
     this.doc.keyEpoch += 1;
     this.doc.treeState = this.tree.toDBState();
     await this.doc.save();
+
+    // Trigger rekeying on the file transfer service asynchronously
+    triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
+      console.error(`[GroupModel] Failed to trigger file rekey:`, err)
+    );
   }
 
   /**
@@ -138,7 +145,9 @@ export class GroupModel {
    * @returns `{ dissolved }` — `true` when the group has no members left.
    */
   async removeMember(userId: string): Promise<{ dissolved: boolean }> {
+    const oldKeyHex = this.groupKey.toString("hex");
     this.tree.delete(userId);            // removes leaf + rekeys
+    const newKeyHex = this.groupKey.toString("hex");
 
     this.doc.members = this.doc.members.filter(
       (m) => m.toString() !== userId
@@ -155,7 +164,32 @@ export class GroupModel {
     }
 
     await this.doc.save();
+
+    // Trigger rekeying on the file transfer service asynchronously
+    triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
+      console.error(`[GroupModel] Failed to trigger file rekey:`, err)
+    );
+
     return { dissolved: false };
+  }
+
+  /**
+   * Triggers an immediate key tree rotation (rekeying), randomizing all leaf keys
+   * and deriving a new group master key. Syncs key changes to the file transfer service.
+   */
+  async rekeyGroup(): Promise<void> {
+    const oldKeyHex = this.groupKey.toString("hex");
+    this.tree.rekey();
+    const newKeyHex = this.groupKey.toString("hex");
+
+    this.doc.keyEpoch += 1;
+    this.doc.treeState = this.tree.toDBState();
+    await this.doc.save();
+
+    // Trigger rekeying on the file transfer service asynchronously
+    triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
+      console.error(`[GroupModel] Failed to trigger file rekey:`, err)
+    );
   }
 
   /** Marks the group as dissolved without modifying the tree. */
@@ -208,5 +242,33 @@ export class GroupModel {
     const doc = await GroupDoc.create({ name, treeState: null });
     const tree = new AVLTree();
     return new GroupModel(doc, tree);
+  }
+}
+
+/**
+ * Sends a notification to the file transfer service to re-key active upload sessions for a group.
+ */
+async function triggerFileTransferRekey(
+  groupId: string,
+  oldGroupKeyHex: string,
+  newGroupKeyHex: string,
+  newEpoch: number
+): Promise<void> {
+  const baseUrl = process.env.FILE_TRANSFER_SERVICE_URL || "http://localhost:5070";
+  const url = `${baseUrl}/api/upload/group/${groupId}/rekey`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oldGroupKeyHex, newGroupKeyHex, newEpoch }),
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      console.warn(`[triggerFileTransferRekey] Failed with status ${response.status}: ${text}`);
+    } else {
+      console.log(`[triggerFileTransferRekey] File rekeying triggered for group ${groupId}`);
+    }
+  } catch (err: any) {
+    console.error(`[triggerFileTransferRekey] Network error: ${err.message}`);
   }
 }

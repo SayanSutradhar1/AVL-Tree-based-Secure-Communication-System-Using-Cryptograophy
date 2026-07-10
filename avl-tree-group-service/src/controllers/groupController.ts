@@ -130,3 +130,39 @@ export const getGroupLogs = handle(async (req, res) => {
   }
   res.json({ logs: group.getLogs() });
 });
+
+/**
+ * POST /api/groups/:groupId/rekey
+ *
+ * Triggers an immediate key tree rotation, saves it, and broadcasts the updated tree.
+ */
+export const rekeyGroupEndpoint = handle(async (req, res) => {
+  const groupId = req.params.groupId as string;
+  const group = await groupService.getGroup(groupId);
+  if (!group) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+
+  await group.rekeyGroup();
+  const snap = group.toSnapshot();
+
+  // Broadcast to all sockets already in this room
+  getIO()?.to(`group:${groupId}`).emit("group:updated", snap);
+
+  // Send a system message in the chat
+  getIO()
+    ?.to(`group:${groupId}`)
+    .emit("message:received", {
+      messageId: `sys-${Date.now()}-rekey`,
+      groupId,
+      sender: "System",
+      encryptedPayload: { iv: "", encryptedData: "" },
+      keyEpoch: group.keyEpoch,
+      time: new Date().toLocaleTimeString(),
+      plaintext: `Secure file transfer completed. Immediate key rotation enforced (Epoch #${group.keyEpoch}).`,
+      isDecrypting: false,
+    });
+
+  res.json(snap);
+});
