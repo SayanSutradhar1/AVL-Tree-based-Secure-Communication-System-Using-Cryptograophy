@@ -15,7 +15,7 @@ export const initUpload = async (req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
-    const { groupId, filename, size, totalChunks, chunkSize, finalChecksum } = req.body;
+    const { groupId, filename, size, totalChunks, chunkSize, finalChecksum, clientPublicKey } = req.body;
 
     // Simple Request Validation
     if (!groupId || !filename || size === undefined || totalChunks === undefined || chunkSize === undefined || !finalChecksum) {
@@ -46,6 +46,7 @@ export const initUpload = async (req: AuthRequest, res: Response): Promise<void>
       totalChunks,
       chunkSize,
       finalChecksum,
+      clientPublicKey,
     });
 
     res.status(201).json({
@@ -55,6 +56,7 @@ export const initUpload = async (req: AuthRequest, res: Response): Promise<void>
       totalChunks: session.totalChunks,
       chunkSize: session.chunkSize,
       status: session.status,
+      serverPublicKey: session.serverPublicKey,
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -63,12 +65,21 @@ export const initUpload = async (req: AuthRequest, res: Response): Promise<void>
 
 /**
  * POST /upload/chunk
- * Query Params: uploadId, chunkIndex, chunkChecksum
- * Body: Raw chunk bytes (application/octet-stream)
+ * Query Params: uploadId, chunkIndex, chunkChecksum, encryptedChunkKey, chunkIv, chunkTag, chunkHmac, chunkSignature
+ * Body: Raw encrypted chunk bytes (application/octet-stream)
  */
 export const uploadChunk = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { uploadId, chunkIndex: chunkIndexStr, chunkChecksum } = req.query;
+    const {
+      uploadId,
+      chunkIndex: chunkIndexStr,
+      chunkChecksum,
+      encryptedChunkKey,
+      chunkIv,
+      chunkTag,
+      chunkHmac,
+      chunkSignature,
+    } = req.query;
 
     if (!uploadId || !chunkIndexStr || !chunkChecksum) {
       res.status(400).json({
@@ -89,12 +100,17 @@ export const uploadChunk = async (req: AuthRequest, res: Response): Promise<void
     }
 
     // Call service to process stream.
-    // Pass req (which is a Readable stream) directly.
+    // Pass req (which is a Readable stream) directly along with security parameters.
     const result = await uploadService.uploadChunk(
       uploadId as string,
       chunkIndex,
       chunkChecksum as string,
-      req
+      req,
+      encryptedChunkKey as string,
+      chunkIv as string,
+      chunkTag as string,
+      chunkHmac as string,
+      chunkSignature as string
     );
 
     res.status(200).json({

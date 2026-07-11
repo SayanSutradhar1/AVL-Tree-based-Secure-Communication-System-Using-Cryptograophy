@@ -35,8 +35,9 @@ export class UploadService {
     totalChunks: number;
     chunkSize: number;
     finalChecksum: string;
+    clientPublicKey?: string;
   }): Promise<IUploadSessionDocument> {
-    const { groupId, ownerId, filename, size, totalChunks, chunkSize, finalChecksum } = params;
+    const { groupId, ownerId, filename, size, totalChunks, chunkSize, finalChecksum, clientPublicKey } = params;
 
     const group = await GroupModel.findById(groupId);
     if (!group || !group.isActive) {
@@ -56,6 +57,13 @@ export class UploadService {
     // Envelope encryption: Encrypt fileKey using the group key (root key)
     const envelope = encryptFileKey(fileKey, groupKey);
 
+    // Generate server's RSA keypair for session-specific hybrid decryption
+    const { publicKey: serverPublicKey, privateKey: serverPrivateKey } = crypto.generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    });
+
     const uploadId = crypto.randomUUID();
 
     // Create session
@@ -74,6 +82,9 @@ export class UploadService {
       keyIv: envelope.iv,
       keyTag: envelope.tag,
       keyEpoch: group.keyEpoch,
+      serverPrivateKey,
+      serverPublicKey,
+      clientPublicKey,
     });
 
     // Create a temporary directory for this upload
@@ -92,7 +103,12 @@ export class UploadService {
     uploadId: string,
     chunkIndex: number,
     chunkChecksum: string,
-    inputStream: NodeJS.ReadableStream
+    inputStream: NodeJS.ReadableStream,
+    encryptedChunkKey?: string,
+    chunkIv?: string,
+    chunkTag?: string,
+    chunkHmac?: string,
+    chunkSignature?: string
   ): Promise<{ status: string; uploadedChunks: number[] }> {
     const session = await UploadSessionModel.findOne({ uploadId });
     if (!session) {
@@ -130,69 +146,104 @@ export class UploadService {
       throw new Error(`Failed to decrypt file key. Verification or group state changed: ${err.message}`);
     }
 
+    // Read the entire stream of uploaded bytes into memory (chunk is max 1MB)
+    const chunks: Buffer[] = [];
+    for await (const chunk of inputStream) {
+      chunks.push(chunk as Buffer);
+    }
+    const uploadedBytes = Buffer.concat(chunks);
+
+    let rawChunk: Buffer;
+
+    // If secure asymmetric/hybrid transmission parameters are present, process them
+    if (encryptedChunkKey && chunkIv && chunkTag && chunkHmac && chunkSignature) {
+      if (!session.serverPrivateKey) {
+        throw new Error("Server private key not found in upload session");
+      }
+      if (!session.clientPublicKey) {
+        throw new Error("Client public key not found in upload session");
+      }
+
+      // 1. Decrypt chunkKey using the server's private key (Asymmetric Cryptosystem)
+      let chunkKey: Buffer;
+      try {
+        chunkKey = crypto.privateDecrypt(
+          {
+            key: session.serverPrivateKey,
+            padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+            oaepHash: "sha256",
+          },
+          Buffer.from(encryptedChunkKey, "hex")
+        );
+      } catch (err: any) {
+        throw new Error(`Asymmetric decryption of chunk key failed: ${err.message}`);
+      }
+
+      // 2. Verify signature on chunk HMAC (Signed Hash concept)
+      try {
+        const verifier = crypto.createVerify("SHA256");
+        verifier.update(chunkHmac);
+        const isSigValid = verifier.verify(
+          session.clientPublicKey,
+          Buffer.from(chunkSignature, "hex")
+        );
+        if (!isSigValid) {
+          throw new Error("Invalid signature on chunk HMAC");
+        }
+      } catch (err: any) {
+        throw new Error(`Signature verification failed: ${err.message}`);
+      }
+
+      // 3. Verify HMAC (Integrity checking of transmission ciphertext)
+      const hmac = crypto.createHmac("sha256", chunkKey);
+      hmac.update(uploadedBytes);
+      const computedHmac = hmac.digest("hex");
+      if (computedHmac !== chunkHmac) {
+        throw new Error(`Transmission integrity check failed: HMAC mismatch.`);
+      }
+
+      // 4. Decrypt the transmitted ciphertext using the chunk key (Symmetric AES-256-GCM)
+      try {
+        const decipher = crypto.createDecipheriv(
+          "aes-256-gcm",
+          chunkKey,
+          Buffer.from(chunkIv, "hex")
+        );
+        decipher.setAuthTag(Buffer.from(chunkTag, "hex"));
+        rawChunk = Buffer.concat([
+          decipher.update(uploadedBytes),
+          decipher.final(),
+        ]);
+      } catch (err: any) {
+        throw new Error(`Decryption of transmitted chunk failed: ${err.message}`);
+      }
+    } else {
+      // Fallback: treat as raw/plaintext upload in transit
+      rawChunk = uploadedBytes;
+    }
+
+    // Verify plaintext integrity against chunkChecksum
+    const computedPlaintextHash = crypto.createHash("sha256").update(rawChunk).digest("hex");
+    if (computedPlaintextHash !== chunkChecksum) {
+      throw new Error(`Integrity verification failed for chunk ${chunkIndex}. Plaintext hash mismatch.`);
+    }
+
+    // Encrypt the chunk for long-term server storage using the group's fileKey
+    const storageIv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", fileKey, storageIv);
+    const storageEncrypted = Buffer.concat([
+      cipher.update(rawChunk),
+      cipher.final(),
+    ]);
+    const storageTag = cipher.getAuthTag();
+
     const tempChunkDir = path.join(this.uploadDir, "temp", uploadId);
     ensureDir(tempChunkDir);
     const chunkPath = path.join(tempChunkDir, `${chunkIndex}.enc`);
 
-    // Generate a fresh IV (12 bytes for GCM) for this chunk
-    const chunkIv = crypto.randomBytes(12);
-
-    // Stream-based hashing and encryption
-    const result = await new Promise<{ sha256: string; bytesWritten: number }>((resolve, reject) => {
-      const hash = crypto.createHash("sha256");
-      const cipher = crypto.createCipheriv("aes-256-gcm", fileKey, chunkIv);
-      const writeStream = fs.createWriteStream(chunkPath);
-
-      let bytesWritten = 0;
-
-      inputStream.on("data", (chunk: Buffer) => {
-        hash.update(chunk);
-        const encrypted = cipher.update(chunk);
-        bytesWritten += encrypted.length;
-        writeStream.write(encrypted);
-      });
-
-      inputStream.on("end", () => {
-        try {
-          const final = cipher.final();
-          bytesWritten += final.length;
-          writeStream.write(final);
-
-          // Get GCM auth tag
-          const authTag = cipher.getAuthTag();
-
-          // Append IV and Auth Tag at the end of the file
-          writeStream.write(chunkIv);
-          writeStream.write(authTag);
-          bytesWritten += chunkIv.length + authTag.length;
-
-          writeStream.end(() => {
-            resolve({ sha256: hash.digest("hex"), bytesWritten });
-          });
-        } catch (err) {
-          writeStream.destroy();
-          reject(err);
-        }
-      });
-
-      inputStream.on("error", (err) => {
-        writeStream.destroy();
-        reject(err);
-      });
-
-      writeStream.on("error", (err) => {
-        reject(err);
-      });
-    });
-
-    // Integrity Check
-    if (result.sha256 !== chunkChecksum) {
-      // Delete corrupt chunk file
-      if (fs.existsSync(chunkPath)) {
-        fs.unlinkSync(chunkPath);
-      }
-      throw new Error(`Integrity verification failed for chunk ${chunkIndex}. Hash mismatch.`);
-    }
+    // Append storageIv and storageTag at the end of the encrypted file to preserve merge compatibility
+    const fileData = Buffer.concat([storageEncrypted, storageIv, storageTag]);
+    fs.writeFileSync(chunkPath, fileData);
 
     // Update session state
     const updatedSession = await UploadSessionModel.findOneAndUpdate(

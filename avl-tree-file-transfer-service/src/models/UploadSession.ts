@@ -15,6 +15,9 @@ export interface IUploadSession {
   keyIv: string;
   keyTag: string;
   keyEpoch: number;
+  serverPrivateKey?: string;
+  serverPublicKey?: string;
+  clientPublicKey?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +44,9 @@ const UploadSessionSchema = new Schema<IUploadSessionDocument>(
     keyIv: { type: String, required: true },
     keyTag: { type: String, required: true },
     keyEpoch: { type: Number, required: true },
+    serverPrivateKey: { type: String },
+    serverPublicKey: { type: String },
+    clientPublicKey: { type: String },
   },
   { timestamps: true }
 );

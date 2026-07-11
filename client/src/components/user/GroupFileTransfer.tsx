@@ -10,6 +10,7 @@ import {
   Lock,
   Loader2,
   RefreshCw,
+  Eye,
 } from "lucide-react";
 import {
   initUploadSession,
@@ -20,7 +21,40 @@ import {
   calculateSHA256,
   CHUNK_SIZE,
   GroupFile,
+  fetchSecureFileBlob,
 } from "../../api/fileApi";
+
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  const b64 = pem
+    .replace(/-----BEGIN PUBLIC KEY-----/, "")
+    .replace(/-----END PUBLIC KEY-----/, "")
+    .replace(/\s+/g, "");
+  const binaryStr = window.atob(b64);
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+async function exportPublicKeyPem(key: CryptoKey): Promise<string> {
+  const exported = await window.crypto.subtle.exportKey("spki", key);
+  const exportedAsUint8 = new Uint8Array(exported);
+  let binary = "";
+  for (let i = 0; i < exportedAsUint8.byteLength; i++) {
+    binary += String.fromCharCode(exportedAsUint8[i]);
+  }
+  const b64 = window.btoa(binary);
+  const formatted = b64.match(/.{1,64}/g)?.join("\n");
+  return `-----BEGIN PUBLIC KEY-----\n${formatted}\n-----END PUBLIC KEY-----`;
+}
+
+function bufToHex(buffer: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 interface GroupFileTransferProps {
   groupId: string;
@@ -52,6 +86,72 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
   // Download States
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
+
+  // Preview States
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<{
+    fileId: string;
+    url: string;
+    text: string | null;
+    type: "image" | "pdf" | "text" | "video" | "audio" | "unsupported";
+    filename: string;
+  } | null>(null);
+
+  const getPreviewType = (filename: string, mimeType: string): "image" | "pdf" | "text" | "video" | "audio" | "unsupported" => {
+    const ext = filename.split(".").pop()?.toLowerCase();
+    if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"].includes(ext || "")) return "image";
+    if (ext === "pdf") return "pdf";
+    if (["txt", "md", "json", "js", "jsx", "ts", "tsx", "html", "css", "xml", "csv", "log"].includes(ext || "")) return "text";
+    if (["mp4", "webm", "ogg", "m4v"].includes(ext || "")) return "video";
+    if (["mp3", "wav", "m4a", "aac"].includes(ext || "")) return "audio";
+    
+    if (mimeType.startsWith("image/")) return "image";
+    if (mimeType === "application/pdf") return "pdf";
+    if (mimeType.startsWith("text/")) return "text";
+    if (mimeType.startsWith("video/")) return "video";
+    if (mimeType.startsWith("audio/")) return "audio";
+    
+    return "unsupported";
+  };
+
+  const handlePreview = async (fileId: string, filename: string) => {
+    if (previewingId) return;
+    setPreviewingId(fileId);
+    setError(null);
+    try {
+      const blob = await fetchSecureFileBlob(fileId);
+      const fileType = getPreviewType(filename, blob.type);
+      
+      let textContent: string | null = null;
+      let url = "";
+
+      if (fileType === "text") {
+        textContent = await blob.text();
+      } else {
+        url = window.URL.createObjectURL(blob);
+      }
+
+      setPreviewData({
+        fileId,
+        url,
+        text: textContent,
+        type: fileType,
+        filename,
+      });
+    } catch (err: any) {
+      console.error(err);
+      setError(err.response?.data?.error || "Failed to load file for preview");
+    } finally {
+      setPreviewingId(null);
+    }
+  };
+
+  const handleClosePreview = () => {
+    if (previewData?.url) {
+      window.URL.revokeObjectURL(previewData.url);
+    }
+    setPreviewData(null);
+  };
 
   // Fetch Files
   const fetchFiles = async () => {
@@ -117,9 +217,25 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
       const finalChecksum = await calculateSHA256(fileBuffer);
       addLog(`File checksum: ${finalChecksum.slice(0, 16)}... (verified)`);
 
+      // 1.5 Generate client-side RSA keypair for signatures (Signed Hash concept)
+      setUploadStatus("Generating integrity signing keypair...");
+      addLog("Generating client RSA signature keypair (RSASSA-PKCS1-v1_5)...");
+      const clientKeyPair = await window.crypto.subtle.generateKey(
+        {
+          name: "RSASSA-PKCS1-v1_5",
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: "SHA-256",
+        },
+        true,
+        ["sign", "verify"]
+      );
+      const clientPublicKeyPem = await exportPublicKeyPem(clientKeyPair.publicKey);
+      addLog("Client keypair generated successfully.");
+
       // 2. Initialize upload session
       setUploadStatus("Initializing secure upload session...");
-      addLog("Contacting key management service to negotiate session keys...");
+      addLog("Contacting key management service to negotiate keys and exchange public certificates...");
       const session = await initUploadSession({
         groupId,
         filename: file.name,
@@ -127,9 +243,27 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
         totalChunks,
         chunkSize: CHUNK_SIZE,
         finalChecksum,
+        clientPublicKey: clientPublicKeyPem,
       });
       const uploadId = session.uploadId;
-      addLog(`Session negotiation complete. Upload ID: ${uploadId}`);
+      const serverPublicKeyPem = session.serverPublicKey;
+      if (!serverPublicKeyPem) {
+        throw new Error("Server failed to negotiate asymmetric session keys: missing server public key");
+      }
+      addLog(`Session keys negotiated. Upload ID: ${uploadId}`);
+
+      // Import the server public key for RSA-OAEP
+      const serverPublicKey = await window.crypto.subtle.importKey(
+        "spki",
+        pemToArrayBuffer(serverPublicKeyPem),
+        {
+          name: "RSA-OAEP",
+          hash: "SHA-256",
+        },
+        false,
+        ["encrypt"]
+      );
+      addLog("Imported server's RSA-OAEP public key successfully.");
 
       // 3. Upload chunks concurrently (concurrency limit = 3)
       setUploadStatus(`Uploading chunk 0 of ${totalChunks}...`);
@@ -149,20 +283,92 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
             const slice = file.slice(start, end);
             const chunkBuffer = await slice.arrayBuffer();
 
-            // Calculate chunk-level SHA-256
+            // Calculate chunk-level SHA-256 (plaintext checksum)
             const chunkChecksum = await calculateSHA256(chunkBuffer);
 
-            setUploadStatus(`Uploading chunk ${idx + 1}/${totalChunks}...`);
+            // Generate a random 256-bit symmetric key for this chunk
+            const chunkKey = await window.crypto.subtle.generateKey(
+              {
+                name: "AES-GCM",
+                length: 256,
+              },
+              true,
+              ["encrypt", "decrypt"]
+            );
+            const rawChunkKey = await window.crypto.subtle.exportKey("raw", chunkKey);
+
+            // Generate a random 12-byte IV
+            const chunkIv = window.crypto.getRandomValues(new Uint8Array(12));
+
+            // Encrypt the chunk bytes using AES-GCM
+            const encryptedBuffer = await window.crypto.subtle.encrypt(
+              {
+                name: "AES-GCM",
+                iv: chunkIv,
+              },
+              chunkKey,
+              chunkBuffer
+            );
+
+            // Split GCM ciphertext and tag (tag is last 16 bytes)
+            const encryptedBytes = new Uint8Array(encryptedBuffer);
+            const chunkTagBytes = encryptedBytes.slice(encryptedBytes.length - 16);
+            const ciphertextBytes = encryptedBytes.slice(0, encryptedBytes.length - 16);
+
+            // Import raw key as HMAC key to calculate keyed hash
+            const hmacKey = await window.crypto.subtle.importKey(
+              "raw",
+              rawChunkKey,
+              {
+                name: "HMAC",
+                hash: { name: "SHA-256" },
+              },
+              false,
+              ["sign"]
+            );
+
+            // Calculate HMAC of GCM ciphertext
+            const hmacBuffer = await window.crypto.subtle.sign(
+              "HMAC",
+              hmacKey,
+              ciphertextBytes
+            );
+            const chunkHmacHex = bufToHex(hmacBuffer);
+
+            // Sign the HMAC hex string using client's private key (Signed Hash concept)
+            const signatureBuffer = await window.crypto.subtle.sign(
+              "RSASSA-PKCS1-v1_5",
+              clientKeyPair.privateKey,
+              new TextEncoder().encode(chunkHmacHex)
+            );
+            const chunkSignatureHex = bufToHex(signatureBuffer);
+
+            // Encrypt the chunk key using the server's public key (Asymmetric Cryptosystem)
+            const encryptedKeyBuffer = await window.crypto.subtle.encrypt(
+              {
+                name: "RSA-OAEP",
+              },
+              serverPublicKey,
+              rawChunkKey
+            );
+            const encryptedKeyHex = bufToHex(encryptedKeyBuffer);
+
+            setUploadStatus(`Uploading encrypted chunk ${idx + 1}/${totalChunks}...`);
             await uploadFileChunk({
               uploadId,
               chunkIndex: idx,
               chunkChecksum,
-              data: new Blob([chunkBuffer]),
+              encryptedChunkKey: encryptedKeyHex,
+              chunkIv: bufToHex(chunkIv),
+              chunkTag: bufToHex(chunkTagBytes),
+              chunkHmac: chunkHmacHex,
+              chunkSignature: chunkSignatureHex,
+              data: new Blob([ciphertextBytes]),
             });
 
             uploadedCount++;
             setUploadProgress(Math.round((uploadedCount / totalChunks) * 100));
-            addLog(`Chunk ${idx + 1}/${totalChunks} verified & GCM-encrypted successfully`);
+            addLog(`Chunk ${idx + 1}/${totalChunks} encrypted & signed successfully`);
           } catch (err: any) {
             uploadFailed = true;
             throw new Error(`Failed to upload chunk ${idx + 1}: ${err.message}`);
@@ -309,26 +515,49 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
                     </div>
                   </div>
 
-                  <button
-                    className="btn-primary"
-                    disabled={downloadingId !== null}
-                    onClick={() => handleDownload(file.fileId, file.filename)}
-                    style={{
-                      padding: "0.5rem 0.8rem", fontSize: 12, display: "flex",
-                      alignItems: "center", gap: 5, flexShrink: 0
-                    }}
-                  >
-                    {downloadingId === file.fileId ? (
-                      <>
-                        <Loader2 className="animate-spin" size={12} />
-                        {downloadProgress}%
-                      </>
-                    ) : (
-                      <>
-                        <Download size={12} /> Download
-                      </>
-                    )}
-                  </button>
+                  <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                    <button
+                      className="btn-ghost"
+                      disabled={downloadingId !== null || previewingId !== null}
+                      onClick={() => handlePreview(file.fileId, file.filename)}
+                      style={{
+                        padding: "0.5rem 0.8rem", fontSize: 12, display: "flex",
+                        alignItems: "center", gap: 5, border: "1px solid var(--color-border)"
+                      }}
+                    >
+                      {previewingId === file.fileId ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} />
+                          Loading...
+                        </>
+                      ) : (
+                        <>
+                          <Eye size={12} /> Preview
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      className="btn-primary"
+                      disabled={downloadingId !== null || previewingId !== null}
+                      onClick={() => handleDownload(file.fileId, file.filename)}
+                      style={{
+                        padding: "0.5rem 0.8rem", fontSize: 12, display: "flex",
+                        alignItems: "center", gap: 5
+                      }}
+                    >
+                      {downloadingId === file.fileId ? (
+                        <>
+                          <Loader2 className="animate-spin" size={12} />
+                          {downloadProgress}%
+                        </>
+                      ) : (
+                        <>
+                          <Download size={12} /> Download
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -445,6 +674,106 @@ export default function GroupFileTransfer({ groupId }: GroupFileTransferProps) {
           </div>
         )}
       </div>
+
+      {/* File Preview Modal */}
+      {previewData && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+          background: "rgba(0, 0, 0, 0.8)", display: "flex",
+          justifyContent: "center", alignItems: "center", zIndex: 1000,
+          backdropFilter: "blur(4px)"
+        }}>
+          <div style={{
+            background: "#18181b", border: "1px solid var(--color-border)",
+            borderRadius: 12, width: "90%", maxWidth: "800px", height: "80%",
+            display: "flex", flexDirection: "column", overflow: "hidden",
+            boxShadow: "0 20px 25px -5px rgba(0,0,0,0.5)"
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              display: "flex", justifyContent: "space-between", alignItems: "center",
+              padding: "1rem 1.25rem", borderBottom: "1px solid var(--color-border)",
+              background: "rgba(255,255,255,0.02)"
+            }}>
+              <span style={{ fontWeight: 600, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                Preview: {previewData.filename}
+              </span>
+              <button
+                className="btn-ghost"
+                onClick={handleClosePreview}
+                style={{ padding: 4, borderRadius: "50%", display: "flex", alignItems: "center" }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{
+              flex: 1, padding: "1.25rem", overflow: "auto", display: "flex",
+              justifyContent: "center", alignItems: "center", background: "#09090b"
+            }}>
+              {previewData.type === "image" && (
+                <img
+                  src={previewData.url}
+                  alt={previewData.filename}
+                  style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 6 }}
+                />
+              )}
+              {previewData.type === "pdf" && (
+                <iframe
+                  src={previewData.url}
+                  width="100%"
+                  height="100%"
+                  style={{ border: "none", borderRadius: 6, background: "#fff" }}
+                />
+              )}
+              {previewData.type === "text" && (
+                <pre style={{
+                  width: "100%", height: "100%", overflow: "auto", padding: "1rem",
+                  background: "rgba(255,255,255,0.02)", color: "#e4e4e7",
+                  fontFamily: "var(--font-mono, monospace)", fontSize: 12,
+                  borderRadius: 6, border: "1px solid var(--color-border)",
+                  whiteSpace: "pre-wrap", wordBreak: "break-all", margin: 0
+                }}>
+                  {previewData.text}
+                </pre>
+              )}
+              {previewData.type === "video" && (
+                <video
+                  src={previewData.url}
+                  controls
+                  autoPlay
+                  style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 6 }}
+                />
+              )}
+              {previewData.type === "audio" && (
+                <audio
+                  src={previewData.url}
+                  controls
+                  autoPlay
+                  style={{ width: "90%" }}
+                />
+              )}
+              {previewData.type === "unsupported" && (
+                <div style={{ textAlign: "center" }}>
+                  <Lock size={40} style={{ color: "var(--color-muted)", opacity: 0.3, marginBottom: 12 }} />
+                  <p style={{ fontSize: 13, color: "var(--color-muted)" }}>Preview is not supported for this file type.</p>
+                  <button
+                    className="btn-primary"
+                    onClick={() => {
+                      handleDownload(previewData.fileId, previewData.filename);
+                      handleClosePreview();
+                    }}
+                    style={{ marginTop: 12, display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    <Download size={14} /> Download to View
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

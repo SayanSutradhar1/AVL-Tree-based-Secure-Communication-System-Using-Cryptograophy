@@ -10,6 +10,7 @@ export interface UploadSessionInitResponse {
   totalChunks: number;
   chunkSize: number;
   status: string;
+  serverPublicKey?: string;
 }
 
 export interface UploadSessionStatusResponse {
@@ -48,6 +49,7 @@ export async function initUploadSession(params: {
   totalChunks: number;
   chunkSize: number;
   finalChecksum: string;
+  clientPublicKey?: string;
 }): Promise<UploadSessionInitResponse> {
   const response = await fileApi.post<UploadSessionInitResponse>("/upload/init", params);
   return response.data;
@@ -60,13 +62,36 @@ export async function uploadFileChunk(params: {
   uploadId: string;
   chunkIndex: number;
   chunkChecksum: string;
+  encryptedChunkKey?: string;
+  chunkIv?: string;
+  chunkTag?: string;
+  chunkHmac?: string;
+  chunkSignature?: string;
   data: Blob;
   onProgress?: (progress: number) => void;
 }): Promise<any> {
-  const { uploadId, chunkIndex, chunkChecksum, data, onProgress } = params;
+  const {
+    uploadId,
+    chunkIndex,
+    chunkChecksum,
+    encryptedChunkKey,
+    chunkIv,
+    chunkTag,
+    chunkHmac,
+    chunkSignature,
+    data,
+    onProgress,
+  } = params;
+
+  let url = `/upload/chunk?uploadId=${uploadId}&chunkIndex=${chunkIndex}&chunkChecksum=${chunkChecksum}`;
+  if (encryptedChunkKey) url += `&encryptedChunkKey=${encryptedChunkKey}`;
+  if (chunkIv) url += `&chunkIv=${chunkIv}`;
+  if (chunkTag) url += `&chunkTag=${chunkTag}`;
+  if (chunkHmac) url += `&chunkHmac=${chunkHmac}`;
+  if (chunkSignature) url += `&chunkSignature=${chunkSignature}`;
 
   const response = await fileApi.post(
-    `/upload/chunk?uploadId=${uploadId}&chunkIndex=${chunkIndex}&chunkChecksum=${chunkChecksum}`,
+    url,
     data,
     {
       headers: {
@@ -150,5 +175,15 @@ export interface GroupFile {
  */
 export async function getGroupFiles(groupId: string): Promise<GroupFile[]> {
   const response = await fileApi.get<GroupFile[]>(`/download/group/${groupId}`);
+  return response.data;
+}
+
+/**
+ * Fetches the secure file as a raw Blob for client-side preview.
+ */
+export async function fetchSecureFileBlob(fileId: string): Promise<Blob> {
+  const response = await fileApi.get(`/download/${fileId}`, {
+    responseType: "blob",
+  });
   return response.data;
 }
