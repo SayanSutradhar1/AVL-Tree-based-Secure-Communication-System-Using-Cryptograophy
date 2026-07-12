@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ShieldCheck, User, Lock } from 'lucide-react';
+import { ShieldCheck, User, Lock, Server, GitBranch, ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export default function Landing() {
@@ -10,62 +10,71 @@ export default function Landing() {
       minHeight: '100vh', display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center',
       padding: '2rem',
-      background: 'radial-gradient(ellipse at 50% 0%, hsla(258,80%,30%,0.3) 0%, transparent 60%), var(--color-bg)',
+      background: 'radial-gradient(ellipse at 50% 0%, rgba(124, 58, 237, 0.12) 0%, transparent 65%), var(--color-bg)',
+      overflowY: 'auto'
     }}>
-      {/* Hero */}
-      <div style={{ textAlign: 'center', marginBottom: '4rem', maxWidth: 560 }}>
+      {/* Hero Header */}
+      <div style={{ textAlign: 'center', marginBottom: '3.5rem', maxWidth: 650 }} className="animate-fade-up">
         <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: 10,
-          background: 'hsla(258,80%,65%,0.12)', border: '1px solid hsla(258,80%,65%,0.25)',
+          display: 'inline-flex', alignItems: 'center', gap: 8,
+          background: 'rgba(124, 58, 237, 0.08)', border: '1px solid rgba(124, 58, 237, 0.2)',
           borderRadius: 999, padding: '6px 18px', marginBottom: '1.5rem', fontSize: 12,
-          color: 'hsl(258,80%,80%)', fontWeight: 600, letterSpacing: '0.05em',
+          color: 'var(--color-primary-light)', fontWeight: 600, letterSpacing: '0.05em',
+          fontFamily: 'var(--font-display)'
         }}>
-          <ShieldCheck size={13} /> AVL TREE BASED SECURE COMMUNICATION
+          <ShieldCheck size={14} /> AVL TREE LOGICAL KEY HIERARCHY (LKH)
         </div>
-        <h1 style={{ fontSize: 'clamp(2rem, 5vw, 3.2rem)', fontWeight: 800, lineHeight: 1.15, marginBottom: '1rem' }}>
-          Cryptographic Group{' '}
-          <span style={{ background: 'linear-gradient(90deg, hsl(258,80%,70%), hsl(300,70%,65%))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-            Messaging
+        <h1 style={{ fontSize: 'clamp(2.2rem, 6vw, 3.8rem)', fontWeight: 800, lineHeight: 1.1, marginBottom: '1.25rem', letterSpacing: '-0.02em' }}>
+          E2EE Group Messaging{' '}
+          <span style={{ background: 'linear-gradient(90deg, #8b5cf6, #ec4899)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            Perfected.
           </span>
         </h1>
-        <p style={{ fontSize: 15, color: 'var(--color-muted)', lineHeight: 1.7 }}>
-          Every group is an AVL balanced key tree. Users occupy leaf nodes.
-          All messages are encrypted with the root node's derived master key.
-          Rekeying on every membership change enforces forward and backward secrecy.
+        <p style={{ fontSize: 15.5, color: 'var(--color-muted)', lineHeight: 1.75 }}>
+          A secure communication platform where group membership is mapped to a self-balancing key tree. 
+          Enjoy $O(\log N)$ scale re-keying and cryptographically guaranteed backward and forward secrecy.
         </p>
       </div>
 
-      {/* Portal cards */}
-      <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: 700 }}>
+      {/* Portal Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-3xl px-4 animate-fade-up" style={{ animationDelay: '0.1s' }}>
         <PortalCard
-          icon={<User size={28} />}
-          title="User Portal"
-          desc="Join secure groups, send and receive encrypted messages in real time."
-          color="hsl(258,80%,65%)"
-          glow="hsla(258,80%,65%,0.25)"
+          icon={<User size={26} />}
+          title="User Workspace"
+          desc="Access secure chatrooms, share encrypted messages, and transfer files via our cryptographically protected pipeline."
+          color="var(--color-primary)"
           onClick={() => navigate('/user')}
-          cta="Enter as User"
+          cta="Launch Client"
         />
         <PortalCard
-          icon={<Lock size={28} />}
-          title="Admin Panel"
-          desc="Monitor active groups, inspect AVL tree structure, and manage membership."
-          color="#10b981"
-          glow="rgba(16,185,129,0.2)"
+          icon={<Lock size={26} />}
+          title="Operator Console"
+          desc="Monitor active communication groups, view live AVL balance calculations, and audit log histories."
+          color="var(--color-success)"
           onClick={() => navigate('/admin')}
-          cta="Open Admin Panel"
+          cta="Access Console"
         />
       </div>
 
-      {/* Footer tech stack pills */}
-      <div style={{ marginTop: '3rem', display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {['AVL Tree', 'HMAC-SHA256', 'AES-256-CBC', 'Socket.IO', 'MongoDB'].map(t => (
-          <span key={t} style={{
-            fontSize: 11, padding: '4px 12px', borderRadius: 999,
-            background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)',
-            color: 'rgba(255,255,255,0.5)', fontWeight: 500,
-          }}>{t}</span>
-        ))}
+      {/* Tech Specifications */}
+      <div style={{ marginTop: '4.5rem', textAlign: 'center', animationDelay: '0.2s' }} className="animate-fade-up">
+        <p style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255, 255, 255, 0.2)', letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: '1rem' }}>
+          Engine Architecture
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {[
+            { name: 'AVL Tree Balancing', icon: <GitBranch size={11} /> },
+            { name: 'AES-256-GCM / CBC', icon: <ShieldCheck size={11} /> },
+            { name: 'HMAC-SHA256 KEK', icon: <Server size={11} /> }
+          ].map(t => (
+            <span key={t.name} style={{
+              fontSize: 11.5, padding: '5px 14px', borderRadius: 999,
+              background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--color-border)',
+              color: 'rgba(255, 255, 255, 0.5)', fontWeight: 500,
+              display: 'inline-flex', alignItems: 'center', gap: 6
+            }}>{t.icon}{t.name}</span>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -76,40 +85,53 @@ interface PortalCardProps {
   title: string;
   desc: string;
   color: string;
-  glow: string;
   onClick: () => void;
   cta: string;
 }
 
-function PortalCard({ icon, title, desc, color, glow, onClick, cta }: PortalCardProps) {
+function PortalCard({ icon, title, desc, color, onClick, cta }: PortalCardProps) {
   return (
     <div
-      className="glass"
+      className="glass-premium"
       onClick={onClick}
       style={{
-        flex: '1 1 280px', maxWidth: 320, padding: '2rem',
-        cursor: 'pointer', transition: 'transform .2s, box-shadow .2s',
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '1rem',
+        padding: '2.25rem 2rem',
+        cursor: 'pointer',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: '1.25rem',
+        height: '100%'
       }}
-      onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = `0 20px 40px ${glow}`; }}
-      onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = ''; }}
     >
-      <div style={{ width: 52, height: 52, borderRadius: 14, background: `${color}20`, border: `1px solid ${color}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', color }}>
+      <div style={{ 
+        width: 48, height: 48, borderRadius: 12, 
+        background: `rgba(${color === 'var(--color-primary)' ? '124, 58, 237' : '16, 185, 129'}, 0.1)`, 
+        border: `1px solid ${color}30`, 
+        display: 'flex', alignItems: 'center', justifyContent: 'center', 
+        color 
+      }}>
         {icon}
       </div>
       <div>
-        <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{title}</h2>
-        <p style={{ fontSize: 13, color: 'var(--color-muted)', lineHeight: 1.6 }}>{desc}</p>
+        <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8, letterSpacing: '-0.01em' }}>{title}</h2>
+        <p style={{ fontSize: 13.5, color: 'var(--color-muted)', lineHeight: 1.65 }}>{desc}</p>
       </div>
       <button
-        onClick={onClick}
+        onClick={(e) => { e.stopPropagation(); onClick(); }}
+        className="btn-ghost"
         style={{
-          marginTop: 'auto', background: `${color}18`, border: `1px solid ${color}40`,
-          color, borderRadius: 8, padding: '0.5rem 1.1rem',
-          fontSize: 13, fontWeight: 600, cursor: 'pointer', transition: 'background .2s',
+          marginTop: 'auto',
+          width: '100%',
+          borderColor: `${color}35`,
+          color: color,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6
         }}
       >
-        {cta} →
+        {cta} <ArrowRight size={13} />
       </button>
     </div>
   );

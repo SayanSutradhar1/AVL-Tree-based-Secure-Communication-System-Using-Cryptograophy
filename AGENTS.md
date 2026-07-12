@@ -231,7 +231,9 @@ docker compose up -d --build
 2. **Environment Configuration:**
    Create a `.env.local` file in the root of the client folder:
    ```env
-   VITE_API_URL=http://localhost:5000
+   VITE_GROUP_URL=http://localhost:5000
+   VITE_AUTH_URL=http://localhost:5050
+   VITE_FILE_TRANSFER_URL=http://localhost:5070
    ```
 3. **Run Dev Server (Vite):**
    ```bash
@@ -251,3 +253,5 @@ When modifying this project, keep the following architectural invariants in mind
 - **Message Decryption:** Never broadcast decrypted messages. Plaintext decryption must remain a private, single-socket request-response cycle.
 - **File Transfer Security & Secrecy:** Any modifications to file upload or download routes must respect the dual validation for Forward Secrecy ($O(\log N)$ AVL tree membership check) and Backward Secrecy (checking user inclusion in the `authorizedMembers` snapshot of the file).
 - **Active Session Rekeying:** Ensure that group membership changes (joins/leaves) trigger a rekeying API call to the file transfer service (`/api/upload/group/:groupId/rekey`) to keep active upload sessions key-synchronized with the new epoch group key.
+- **OTP Account Verification Lifecycle:** When creating a user registration, the record remains in an unverified state (`verified: false`) until authorized via `/auth/verify-otp`. If registration is aborted, cancelled, or the browser window is closed mid-verification, client hooks must call `/auth/revoke-registration` using keepalive beacon requests to cleanly delete the unverified document.
+- **Zero-LocalStorage Session Model:** Client-side JWTs, tokens, and active session objects must be stored in tab-scoped, transient `sessionStorage` rather than `localStorage` to ensure automatic session teardowns when the browser tab is closed.

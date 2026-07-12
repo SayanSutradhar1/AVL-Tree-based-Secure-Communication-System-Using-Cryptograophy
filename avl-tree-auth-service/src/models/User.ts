@@ -5,6 +5,9 @@ export interface IUser {
   email: string;
   password?: string;
   groups: Types.ObjectId[];
+  verified: boolean;
+  otp?: string;
+  otpExpires?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +41,18 @@ const UserSchema = new Schema<IUserDocument>(
     groups: {
       type: [{ type: Schema.Types.ObjectId, ref: "Group" }],
       default: [],
+    },
+    verified: {
+      type: Boolean,
+      default: false,
+    },
+    otp: {
+      type: String,
+      default: null,
+    },
+    otpExpires: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }

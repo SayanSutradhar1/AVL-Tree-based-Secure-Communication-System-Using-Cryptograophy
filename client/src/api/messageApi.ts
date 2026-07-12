@@ -7,4 +7,4 @@ export const getGroupMessages = (
   page = 1,
   limit = 30,
 ): Promise<AxiosResponse<MessagesResponse>> =>
-  api.get(`/groups/${groupId}/messages`, { params: { page, limit } });
+  api.groupApi.get(`/groups/${groupId}/messages`, { params: { page, limit } });

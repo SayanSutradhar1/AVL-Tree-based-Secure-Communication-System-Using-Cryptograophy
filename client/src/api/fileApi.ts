@@ -1,4 +1,4 @@
-import { fileApi } from "./axios";
+import api from "./axios";
 
 // Configurable Chunk Size: 1MB
 export const CHUNK_SIZE = 1 * 1024 * 1024;
@@ -51,7 +51,7 @@ export async function initUploadSession(params: {
   finalChecksum: string;
   clientPublicKey?: string;
 }): Promise<UploadSessionInitResponse> {
-  const response = await fileApi.post<UploadSessionInitResponse>("/upload/init", params);
+  const response = await api.fileApi.post<UploadSessionInitResponse>("/upload/init", params);
   return response.data;
 }
 
@@ -90,7 +90,7 @@ export async function uploadFileChunk(params: {
   if (chunkHmac) url += `&chunkHmac=${chunkHmac}`;
   if (chunkSignature) url += `&chunkSignature=${chunkSignature}`;
 
-  const response = await fileApi.post(
+  const response = await api.fileApi.post(
     url,
     data,
     {
@@ -112,7 +112,7 @@ export async function uploadFileChunk(params: {
  * Completes the upload session to merge all chunks.
  */
 export async function completeUploadSession(uploadId: string): Promise<FileMetadata> {
-  const response = await fileApi.post<FileMetadata>("/upload/complete", { uploadId });
+  const response = await api.fileApi.post<FileMetadata>("/upload/complete", { uploadId });
   return response.data;
 }
 
@@ -122,7 +122,7 @@ export async function completeUploadSession(uploadId: string): Promise<FileMetad
 export async function getUploadSessionStatus(
   uploadId: string
 ): Promise<UploadSessionStatusResponse> {
-  const response = await fileApi.get<UploadSessionStatusResponse>(`/upload/status/${uploadId}`);
+  const response = await api.fileApi.get<UploadSessionStatusResponse>(`/upload/status/${uploadId}`);
   return response.data;
 }
 
@@ -130,7 +130,7 @@ export async function getUploadSessionStatus(
  * Cancels an active upload session.
  */
 export async function cancelUploadSession(uploadId: string): Promise<void> {
-  await fileApi.delete(`/upload/${uploadId}`);
+  await api.fileApi.delete(`/upload/${uploadId}`);
 }
 
 /**
@@ -141,7 +141,7 @@ export async function downloadSecureFile(
   filename: string,
   onProgress?: (progress: number) => void
 ): Promise<void> {
-  const response = await fileApi.get(`/download/${fileId}`, {
+  const response = await api.fileApi.get(`/download/${fileId}`, {
     responseType: "blob",
     onDownloadProgress: (progressEvent) => {
       if (onProgress && progressEvent.total) {
@@ -174,7 +174,7 @@ export interface GroupFile {
  * Fetches all completed files for a group.
  */
 export async function getGroupFiles(groupId: string): Promise<GroupFile[]> {
-  const response = await fileApi.get<GroupFile[]>(`/download/group/${groupId}`);
+  const response = await api.fileApi.get<GroupFile[]>(`/download/group/${groupId}`);
   return response.data;
 }
 
@@ -182,7 +182,7 @@ export async function getGroupFiles(groupId: string): Promise<GroupFile[]> {
  * Fetches the secure file as a raw Blob for client-side preview.
  */
 export async function fetchSecureFileBlob(fileId: string): Promise<Blob> {
-  const response = await fileApi.get(`/download/${fileId}`, {
+  const response = await api.fileApi.get(`/download/${fileId}`, {
     responseType: "blob",
   });
   return response.data;

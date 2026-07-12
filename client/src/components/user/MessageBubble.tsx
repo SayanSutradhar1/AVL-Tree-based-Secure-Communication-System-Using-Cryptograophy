@@ -4,10 +4,11 @@ import type { ChatMessage } from '../../types';
 interface MessageBubbleProps {
   msg: ChatMessage;
   isMine: boolean;
+  userMap?: Record<string, string>;
   onDecrypt: (msg: ChatMessage) => void;
 }
 
-export default function MessageBubble({ msg, isMine, onDecrypt }: MessageBubbleProps) {
+export default function MessageBubble({ msg, isMine, userMap = {}, onDecrypt }: MessageBubbleProps) {
   const { sender, plaintext, isDecrypting, time, keyEpoch } = msg;
 
   if (sender === "System") {
@@ -39,7 +40,7 @@ export default function MessageBubble({ msg, isMine, onDecrypt }: MessageBubbleP
       {/* Meta */}
       <div style={{ fontSize: 11, color: 'var(--color-muted)', marginBottom: 4, display: 'flex', gap: 8, alignItems: 'center' }}>
         <span style={{ fontWeight: 600, color: isMine ? 'hsl(258,80%,75%)' : 'rgba(255,255,255,0.7)' }}>
-          {isMine ? 'You' : sender}
+          {isMine ? 'You' : (userMap[sender] || sender)}
         </span>
         <span>{time}</span>
         <span style={{ fontFamily: 'monospace', fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>

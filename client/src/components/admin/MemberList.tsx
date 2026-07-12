@@ -2,9 +2,10 @@ import { User } from 'lucide-react';
 
 interface MemberListProps {
   members?: string[];
+  userMap?: Record<string, string>;
 }
 
-export default function MemberList({ members = [] }: MemberListProps) {
+export default function MemberList({ members = [], userMap = {} }: MemberListProps) {
   if (!members.length) return (
     <p style={{ color: 'var(--color-muted)', fontSize: 13, padding: '0.5rem 0' }}>No members</p>
   );
@@ -28,10 +29,10 @@ export default function MemberList({ members = [] }: MemberListProps) {
             <User size={14} color="#fff" />
           </div>
           <div>
-            <p style={{ fontSize: 13, fontWeight: 600, fontFamily: 'monospace' }}>
-              {uid.slice(0, 12)}…
+            <p style={{ fontSize: 13, fontWeight: 600 }}>
+              {userMap[uid] || `${uid.slice(0, 12)}…`}
             </p>
-            <p style={{ fontSize: 11, color: 'var(--color-muted)' }}>Leaf node in AVL tree</p>
+            <p style={{ fontSize: 11, color: 'var(--color-muted)', fontFamily: 'monospace' }}>{uid}</p>
           </div>
           <span className="badge badge-purple" style={{ marginLeft: 'auto' }}>LEAF</span>
         </div>

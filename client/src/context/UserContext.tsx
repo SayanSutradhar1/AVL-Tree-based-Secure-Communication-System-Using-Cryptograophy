@@ -15,18 +15,18 @@ interface UserProviderProps {
 
 export function UserProvider({ children }: UserProviderProps) {
   const [user, setUser] = useState<UserData | null>(() => {
-    try { return JSON.parse(localStorage.getItem('avl_user') ?? 'null') as UserData | null; }
+    try { return JSON.parse(sessionStorage.getItem('avl_user') ?? 'null') as UserData | null; }
     catch { return null; }
   });
 
   const login = (userData: UserData) => {
     setUser(userData);
-    localStorage.setItem('avl_user', JSON.stringify(userData));
+    sessionStorage.setItem('avl_user', JSON.stringify(userData));
   };
 
   const logout = () => {
     setUser(null);
-    localStorage.removeItem('avl_user');
+    sessionStorage.removeItem('avl_user');
   };
 
   return (

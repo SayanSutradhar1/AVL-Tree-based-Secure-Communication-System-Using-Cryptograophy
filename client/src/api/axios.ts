@@ -1,20 +1,20 @@
 import axios from 'axios';
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-const authUrl = import.meta.env.VITE_AUTH_URL || backendUrl.replace(':5000', ':5050');
-const fileUrl = import.meta.env.VITE_FILE_URL || backendUrl.replace(':5000', ':5070');
+const groupUrl = import.meta.env.VITE_GROUP_URL || 'http://localhost:5000';
+const authUrl = import.meta.env.VITE_AUTH_URL || 'http://localhost:5050';
+const fileUrl = import.meta.env.VITE_FILE_TRANSFER_URL || 'http://localhost:5070';
 
-export const api = axios.create({
-  baseURL: `${backendUrl}/api`,
+const groupApi = axios.create({
+  baseURL: `${groupUrl}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
 
-export const authApi = axios.create({
+const authApi = axios.create({
   baseURL: `${authUrl}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
 
-export const fileApi = axios.create({
+const fileApi = axios.create({
   baseURL: `${fileUrl}/api`,
   headers: { 'Content-Type': 'application/json' },
 });
@@ -22,7 +22,7 @@ export const fileApi = axios.create({
 // Helper to inject authorization token
 const injectToken = (config: any) => {
   try {
-    const userStr = localStorage.getItem('avl_user');
+    const userStr = sessionStorage.getItem('avl_user');
     if (userStr) {
       const user = JSON.parse(userStr);
       if (user && user.token) {
@@ -36,8 +36,12 @@ const injectToken = (config: any) => {
 };
 
 // Request interceptor to inject the JWT token automatically
-api.interceptors.request.use(injectToken, (error) => Promise.reject(error));
+groupApi.interceptors.request.use(injectToken, (error) => Promise.reject(error));
 authApi.interceptors.request.use(injectToken, (error) => Promise.reject(error));
 fileApi.interceptors.request.use(injectToken, (error) => Promise.reject(error));
 
-export default api;
+export default {
+  groupApi,
+  authApi,
+  fileApi
+};

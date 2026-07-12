@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ReactFlow, Controls, Background, MiniMap, type Node, type Edge } from '@xyflow/react';
+import { ReactFlow, Controls, Background, type Node, type Edge } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { AVLNode } from '../../types';
 import CustomNode from './CustomNode';
@@ -118,11 +118,6 @@ export default function AVLTreeFlow({ tree, userMap = {}, maskKeys = false }: AV
       >
         <Background gap={20} size={1} color="rgba(255,255,255,0.05)" />
         <Controls showInteractive={false} />
-        <MiniMap 
-          nodeColor={(n) => n.data.isLeaf ? 'var(--color-primary)' : 'rgba(255,255,255,0.2)'} 
-          maskColor="rgba(0,0,0,0.6)"
-          style={{ background: 'var(--color-bg)' }}
-        />
       </ReactFlow>
     </div>
   );

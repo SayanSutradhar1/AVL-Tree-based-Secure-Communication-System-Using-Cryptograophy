@@ -2,7 +2,7 @@
 
 Welcome to the **AVL Tree-Based Secure Communication System** project. The primary focus of this project is the core cryptographic infrastructure designed to solve the $O(N)$ "Client-Side Fanout" bottleneck typically found in End-to-End Encrypted (E2EE) group messaging. By employing a dynamic **AVL Tree** architecture, this system enables $O(\log N)$ key management for extremely scalable and secure group communication.
 
-> **Note:** The `client` directory provided in this repository is solely for demonstration purposes, showcasing a sample implementation. The main concern and primary innovation of this project reside entirely within the AVL tree services.
+> **Note:** The `client` directory provided in this repository is a demonstration-ready frontend featuring user dashboards, admin topologies, secure vaults, and dynamic key inspection overlays.
 
 ---
 
@@ -13,7 +13,9 @@ Welcome to the **AVL Tree-Based Secure Communication System** project. The prima
   - **Backward Secrecy:** New users receive fresh keys and cannot decrypt historical messages.
   - **Forward Secrecy:** Departing users have their keys pruned and cannot decrypt future messages.
 - **Localized Rekeying:** The tree smartly updates only the affected branches (path to root) during join/leave events, avoiding full-tree re-hashes.
+- **OTP Account Verification:** Registration is secured via a 6-digit email OTP pipeline with an automatic revocation mechanism that purges unverified profiles if signup is aborted or window closed (via keepalive beacons).
 - **Secure File Transfer:** Chunk-based secure file uploads/downloads with transit-layer RSA security, AES-256-GCM storage encryption, and dual-layered membership checking.
+- **Zero-LocalStorage Session Model:** Client JWT tokens are stored exclusively in transient, tab-scoped `sessionStorage`, automatically clearing credentials when closing the browser tab.
 
 ---
 
@@ -27,7 +29,8 @@ The system is structured as a suite of microservices:
    - *Technical Docs:* [Auth Service README](./avl-tree-auth-service/README.md)
 3. **[avl-tree-file-transfer-service](./avl-tree-file-transfer-service)**: Manages secure chunk uploading, GCM chunk encryption, on-the-fly merging, and rekeying of upload sessions.
    - *Technical Docs:* [File Transfer README](./avl-tree-file-transfer-service/README.md) | [High-Level Design](./avl-tree-file-transfer-service/HLD.md)
-4. **[client](./client)**: React/Vite web application that acts as the user & admin dashboard dashboard.
+4. **[client](./client)**: React/Vite web application that acts as the user & admin dashboard.
+   - *Technical Docs:* [Web Client README](./client/README.md)
 
 For details on containerization and container patterns, see the [Dockerization & Microservices Guide](./docker.md).
 

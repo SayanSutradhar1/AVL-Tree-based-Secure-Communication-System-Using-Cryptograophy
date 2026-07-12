@@ -16,48 +16,52 @@ export default function AdminDashboard() {
   const totalMembers = groups.reduce((s, g) => s + (g.members?.length ?? 0), 0);
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', padding: '1.5rem' }}>
-      <div style={{ maxWidth: 1060, margin: '0 auto' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', padding: '1.5rem', overflowY: 'auto' }}>
+      <div style={{ maxWidth: 1000, margin: '0 auto' }} className="animate-fade-up">
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: '2rem' }}>
-          <button className="btn-ghost" onClick={() => navigate('/')} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '0.4rem 0.8rem' }}>
-            <ArrowLeft size={13} /> Home
-          </button>
-          <div style={{ flex: 1 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 800 }}>Admin Dashboard</h1>
-            <p style={{ fontSize: 12, color: 'var(--color-muted)' }}>Read-only group monitoring · Refreshes every 10s</p>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-6" style={{ borderBottom: '1px solid var(--color-border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 15 }}>
+            <button className="btn-ghost" onClick={() => navigate('/')} style={{ padding: '0.45rem 1rem' }}>
+              <ArrowLeft size={13} /> Exit Console
+            </button>
+            <div>
+              <h1 style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em' }}>Operator Dashboard</h1>
+              <p style={{ fontSize: 12, color: 'var(--color-muted)' }}>Real-time LKH Topology Monitor (10s polling)</p>
+            </div>
           </div>
-          <button className="btn-ghost" onClick={() => void refresh()} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
-            <RefreshCw size={13} /> Refresh
+          <button className="btn-ghost" onClick={() => void refresh()} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            <RefreshCw size={13} /> Force Sync
           </button>
         </div>
 
-        {/* Privacy notice */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '1.5rem', padding: '0.75rem 1rem', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10 }}>
-          <ShieldAlert size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />
-          <p style={{ fontSize: 12, color: 'rgba(245,158,11,0.9)' }}>
-            Sensitive information (cryptographic keys, message content) is restricted to group members only and is not visible here.
+        {/* Security Notification */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '2rem', padding: '1rem', background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.18)', borderRadius: 12 }}>
+          <ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
+          <p style={{ fontSize: 12.5, color: 'rgba(245,158,11,0.85)', lineHeight: 1.5 }}>
+            <strong>Cryptographic Zero-Knowledge Notice:</strong> Private key buffers, symmetric file encryption keys, and message plaintext payloads are strictly restricted to leaf nodes. Only logical key metadata and tree shapes are audited here.
           </p>
         </div>
 
-        {/* Stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
-          <StatCard icon={<Activity size={20} />} label="Active Groups" value={groups.length} color="var(--color-primary)" />
-          <StatCard icon={<Users size={20} />} label="Total Members" value={totalMembers} color="#10b981" />
+        {/* Stats Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-8">
+          <StatCard icon={<Activity size={18} />} label="ACTIVE REKEYING HUBS" value={groups.length} color="var(--color-primary-light)" />
+          <StatCard icon={<Users size={18} />} label="REGISTERED LEAF NODES" value={totalMembers} color="var(--color-success)" />
         </div>
 
-        {/* Group grid */}
+        {/* Dynamic Audited Hubs Grid */}
+        <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: '1.25rem', color: 'var(--color-muted)', letterSpacing: '0.05em' }}>AUDITED CRYPTOGRAPHIC HUBS</h2>
+        
         {loading ? (
           <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}><Spinner /></div>
         ) : error ? (
-          <p style={{ color: 'var(--color-danger)', textAlign: 'center', fontSize: 13 }}>{error}</p>
+          <p style={{ color: 'var(--color-danger)', textAlign: 'center', fontSize: 13.5, fontWeight: 500 }}>{error}</p>
         ) : !groups.length ? (
-          <div className="glass" style={{ padding: '3rem', textAlign: 'center' }}>
-            <Users size={40} style={{ color: 'rgba(255,255,255,0.1)', marginBottom: 12 }} />
-            <p style={{ color: 'var(--color-muted)', fontSize: 14 }}>No active groups yet.</p>
+          <div className="glass" style={{ padding: '4rem 2rem', textAlign: 'center', border: '1px solid rgba(255, 255, 255, 0.05)' }}>
+            <Users size={36} style={{ color: 'rgba(255,255,255,0.06)', marginBottom: 12 }} />
+            <p style={{ color: 'var(--color-muted)', fontSize: 13.5 }}>No active cryptographic groups present on this network node.</p>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {groups.map(g => <GroupCard key={g.groupId} group={g} />)}
           </div>
         )}
@@ -75,10 +79,19 @@ interface StatCardProps {
 
 function StatCard({ icon, label, value, color }: StatCardProps) {
   return (
-    <div className="glass" style={{ padding: '1.25rem' }}>
-      <div style={{ color, marginBottom: 8 }}>{icon}</div>
-      <p style={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{value}</p>
-      <p style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 4 }}>{label}</p>
+    <div className="glass" style={{ padding: '1.5rem', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', gap: 18 }}>
+      <div style={{ 
+        width: 44, height: 44, borderRadius: 10, 
+        background: `${color}10`, border: `1px solid ${color}25`, 
+        display: 'flex', alignItems: 'center', justifyContent: 'center', 
+        color, flexShrink: 0
+      }}>
+        {icon}
+      </div>
+      <div>
+        <p style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>{value}</p>
+        <p style={{ fontSize: 11, color: 'var(--color-muted)', marginTop: 4, fontWeight: 600, letterSpacing: '0.05em' }}>{label}</p>
+      </div>
     </div>
   );
 }

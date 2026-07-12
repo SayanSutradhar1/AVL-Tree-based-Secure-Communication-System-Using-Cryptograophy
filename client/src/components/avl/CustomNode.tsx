@@ -3,16 +3,18 @@ import { Handle, Position } from '@xyflow/react';
 export default function CustomNode({ data }: any) {
   const { label, isLeaf, maskedKey, isRoot } = data;
   
-  const fill = isLeaf ? 'var(--color-primary)' : 'rgba(255,255,255,0.08)';
-  const stroke = isLeaf ? 'hsl(258,80%,80%)' : 'rgba(255,255,255,0.2)';
-  const textColor = isLeaf ? '#fff' : 'rgba(255,255,255,0.7)';
+  const fill = isLeaf 
+    ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(124, 58, 237, 0.05))' 
+    : 'rgba(255, 255, 255, 0.02)';
+  const stroke = isLeaf ? 'rgba(124, 58, 237, 0.4)' : 'rgba(255, 255, 255, 0.07)';
+  const textColor = isLeaf ? '#fff' : 'rgba(255, 255, 255, 0.7)';
 
   return (
     <div
       style={{
         background: fill,
         border: `1px solid ${stroke}`,
-        borderRadius: '12px',
+        borderRadius: '14px',
         width: 140,
         minHeight: 80,
         display: 'flex',
@@ -20,9 +22,13 @@ export default function CustomNode({ data }: any) {
         justifyContent: 'center',
         alignItems: 'center',
         color: textColor,
-        boxShadow: '0 4px 6px rgba(0,0,0,0.3)',
+        boxShadow: isLeaf 
+          ? '0 6px 24px rgba(124, 58, 237, 0.15)' 
+          : '0 4px 16px rgba(0, 0, 0, 0.4)',
         position: 'relative',
-        padding: '12px 8px'
+        padding: '12px 8px',
+        backdropFilter: 'blur(10px)',
+        WebkitBackdropFilter: 'blur(10px)',
       }}
     >
       <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
