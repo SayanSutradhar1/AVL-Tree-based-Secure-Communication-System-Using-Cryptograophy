@@ -68,9 +68,53 @@ export class GroupModel {
   /** In-memory AVL key tree (volatile, always synced to `doc.treeState`). */
   readonly tree: AVLTree;
 
+  private pendingSave: Promise<void> | null = null;
+  private nextSave: Promise<void> | null = null;
+
   constructor(doc: IGroupDocument, tree: AVLTree) {
     this.doc = doc;
     this.tree = tree;
+  }
+
+  /**
+   * Coalesces concurrent save operations into a single write to MongoDB.
+   * If a save is already in progress, the next save is queued and will
+   * include all mutations made up to the point it starts executing.
+   */
+  async saveCoalesced(): Promise<void> {
+    if (this.pendingSave) {
+      if (!this.nextSave) {
+        this.nextSave = new Promise<void>((resolve, reject) => {
+          this.pendingSave!.then(
+            () => {},
+            () => {} // Ignore previous save errors to allow subsequent saves
+          ).then(async () => {
+            this.pendingSave = this.nextSave;
+            this.nextSave = null;
+            try {
+              this.doc.treeState = this.tree.toDBState();
+              await this.doc.save();
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          });
+        });
+      }
+      return this.nextSave;
+    }
+
+    this.doc.treeState = this.tree.toDBState();
+    this.pendingSave = this.doc.save().then(
+      () => {
+        this.pendingSave = null;
+      },
+      (err) => {
+        this.pendingSave = null;
+        throw err;
+      }
+    );
+    return this.pendingSave;
   }
 
   // ─── Getters ────────────────────────────────────────────────────────────────
@@ -123,8 +167,7 @@ export class GroupModel {
 
     this.doc.members.push(new Types.ObjectId(userId));
     this.doc.keyEpoch += 1;
-    this.doc.treeState = this.tree.toDBState();
-    await this.doc.save();
+    await this.saveCoalesced();
 
     // Trigger rekeying on the file transfer service asynchronously
     triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
@@ -154,16 +197,16 @@ export class GroupModel {
     ) as unknown as Types.DocumentArray<Types.ObjectId>;
 
     this.doc.keyEpoch += 1;
-    this.doc.treeState = this.tree.toDBState();
 
     if (this.doc.members.length === 0) {
       this.doc.isActive = false;
       this.doc.dissolvedAt = new Date();
+      this.doc.treeState = null;
       await this.doc.save();
       return { dissolved: true };
     }
 
-    await this.doc.save();
+    await this.saveCoalesced();
 
     // Trigger rekeying on the file transfer service asynchronously
     triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
@@ -183,8 +226,7 @@ export class GroupModel {
     const newKeyHex = this.groupKey.toString("hex");
 
     this.doc.keyEpoch += 1;
-    this.doc.treeState = this.tree.toDBState();
-    await this.doc.save();
+    await this.saveCoalesced();
 
     // Trigger rekeying on the file transfer service asynchronously
     triggerFileTransferRekey(this.id, oldKeyHex, newKeyHex, this.doc.keyEpoch).catch((err) =>
@@ -245,6 +287,8 @@ export class GroupModel {
   }
 }
 
+let fileTransferServiceOfflineUntil = 0;
+
 /**
  * Sends a notification to the file transfer service to re-key active upload sessions for a group.
  */
@@ -254,12 +298,18 @@ async function triggerFileTransferRekey(
   newGroupKeyHex: string,
   newEpoch: number
 ): Promise<void> {
+  const now = Date.now();
+  if (now < fileTransferServiceOfflineUntil) {
+    return;
+  }
+
   const baseUrl = process.env.FILE_TRANSFER_SERVICE_URL || "http://localhost:5070";
   const url = `${baseUrl}/api/upload/group/${groupId}/rekey`;
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(1000) : undefined,
       body: JSON.stringify({ oldGroupKeyHex, newGroupKeyHex, newEpoch }),
     });
     if (!response.ok) {
@@ -270,5 +320,14 @@ async function triggerFileTransferRekey(
     }
   } catch (err: any) {
     console.error(`[triggerFileTransferRekey] Network error: ${err.message}`);
+    // If it's a network error (refused, fetch failed, timeout), trigger 10s cooldown
+    if (
+      err.code === "ECONNREFUSED" ||
+      err.name === "TimeoutError" ||
+      err.message.includes("fetch failed") ||
+      err.message.includes("refused")
+    ) {
+      fileTransferServiceOfflineUntil = Date.now() + 10000;
+    }
   }
 }

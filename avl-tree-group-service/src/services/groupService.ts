@@ -18,6 +18,36 @@ import { UserModel } from "../models/User";
 class GroupService {
   /** In-memory write-through cache: groupId → GroupModel. */
   private cache = new Map<string, GroupModel>();
+  /** Serialization locks per group to prevent parallel DB save operations. */
+  private locks = new Map<string, Promise<any>>();
+
+  /**
+   * Runs an operation on a group with a serialized lock to prevent ParallelSaveErrors.
+   */
+  private async runSerialized<T>(groupId: string, op: () => Promise<T>): Promise<T> {
+    const currentLock = this.locks.get(groupId) || Promise.resolve();
+
+    const nextLock = currentLock.then(async () => {
+      return op();
+    });
+
+    const mapPromise = nextLock.then(
+      () => {
+        if (this.locks.get(groupId) === mapPromise) {
+          this.locks.delete(groupId);
+        }
+      },
+      () => {
+        if (this.locks.get(groupId) === mapPromise) {
+          this.locks.delete(groupId);
+        }
+      }
+    );
+
+    this.locks.set(groupId, mapPromise);
+
+    return nextLock;
+  }
 
   // ─── Initialization ─────────────────────────────────────────────────────────
 
@@ -90,25 +120,29 @@ class GroupService {
    * @throws If group / user not found, or user already in group.
    */
   async addUser(groupId: string, userId: string): Promise<GroupModel> {
-    const group = await this.requireGroup(groupId);
-
     const user = await UserModel.findById(userId);
     if (!user) throw new Error(`User "${userId}" not found`);
 
-    if (group.hasMember(userId)) {
-      return group; // Idempotent fallback for React StrictMode double mounts
-    }
+    const group = await this.runSerialized(groupId, async () => {
+      const g = await this.requireGroup(groupId);
 
-    try {
-      await group.addMember(userId);
-    } catch (err: any) {
-      if (err.message && (err.message.includes("already in") || err.message.includes("already exists"))) {
-        return group; // Ignore race conditions where they were added in the meantime
+      if (g.hasMember(userId)) {
+        return g; // Idempotent fallback for React StrictMode double mounts
       }
-      throw err;
-    }
 
-    // Keep User.groups in sync
+      try {
+        await g.addMember(userId);
+      } catch (err: any) {
+        if (err.message && (err.message.includes("already in") || err.message.includes("already exists"))) {
+          return g; // Ignore race conditions where they were added in the meantime
+        }
+        throw err;
+      }
+
+      return g;
+    });
+
+    // Keep User.groups in sync outside the serialization lock
     await UserModel.findByIdAndUpdate(userId, {
       $addToSet: { groups: group.doc._id },
     });
@@ -119,8 +153,9 @@ class GroupService {
   // ─── Leave ──────────────────────────────────────────────────────────────────
 
   /**
-   * Removes a user's leaf node from the AVL tree, rebalances, rekeys, and
-   * persists.  Auto-dissolves the group when the last member leaves.
+   * Removes a user's leaf node from the AVL tree, collapses its parent KEK
+   * node, rebalances, rekeys, and persists. Auto-dissolves the group when
+   * the last member leaves.
    *
    * @returns `{ group, dissolved }` — `group` is `null` when dissolved.
    * @throws If group / user not found, or user is not a member.
@@ -129,25 +164,47 @@ class GroupService {
     groupId: string,
     userId: string
   ): Promise<{ group: GroupModel | null; dissolved: boolean }> {
-    const group = await this.requireGroup(groupId);
-
+    const group = await this.getGroup(groupId);
+    if (!group) throw new Error(`Group "${groupId}" not found`);
     if (!group.hasMember(userId)) {
       throw new Error(`User "${userId}" is not a member of "${group.name}"`);
     }
 
-    const { dissolved } = await group.removeMember(userId);
+    const result = await this.runSerialized(groupId, async () => {
+      const g = await this.requireGroup(groupId);
+      if (!g.hasMember(userId)) {
+        return { group: g, dissolved: false }; // Already removed in concurrent request
+      }
 
-    // Keep User.groups in sync
+      const { dissolved } = await g.removeMember(userId);
+
+      if (dissolved) {
+        this.cache.delete(groupId);
+        return { group: null, dissolved: true };
+      }
+
+      return { group: g, dissolved: false };
+    });
+
+    // Keep User.groups in sync outside the serialization lock
     await UserModel.findByIdAndUpdate(userId, {
       $pull: { groups: group.doc._id },
     });
 
-    if (dissolved) {
-      this.cache.delete(groupId);
-      return { group: null, dissolved: true };
-    }
+    return result;
+  }
 
-    return { group, dissolved: false };
+  // ─── Rekey ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Triggers an immediate key tree rotation (rekeying) for the group.
+   */
+  async rekeyGroup(groupId: string): Promise<GroupModel> {
+    return this.runSerialized(groupId, async () => {
+      const group = await this.requireGroup(groupId);
+      await group.rekeyGroup();
+      return group;
+    });
   }
 
   // ─── Delete ─────────────────────────────────────────────────────────────────
@@ -157,9 +214,11 @@ class GroupService {
    * Marks the document inactive in MongoDB and removes it from the cache.
    */
   async deleteGroup(groupId: string): Promise<void> {
-    const group = await this.requireGroup(groupId);
-    await group.dissolve();
-    this.cache.delete(groupId);
+    return this.runSerialized(groupId, async () => {
+      const group = await this.requireGroup(groupId);
+      await group.dissolve();
+      this.cache.delete(groupId);
+    });
   }
 
   // ─── Private ────────────────────────────────────────────────────────────────

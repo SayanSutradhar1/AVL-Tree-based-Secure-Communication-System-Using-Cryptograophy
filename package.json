@@ -1,12 +1,16 @@
 {
     "scripts": {
-        "client" : "cd client && npm run dev",
-        "group-service" : "cd avl-tree-group-service && npm run dev",
-        "auth-service" : "cd avl-tree-auth-service && npm run dev",
-        "file-service" : "cd avl-tree-file-transfer-service && npm run dev",
+        "client": "cd client && npm run dev",
+        "group-service": "cd avl-tree-group-service && npm run dev",
+        "auth-service": "cd avl-tree-auth-service && npm run dev",
+        "file-service": "cd avl-tree-file-transfer-service && npm run dev",
         "docker:up:build": "docker compose up -d --build",
         "docker:up": "docker compose up -d",
         "docker:down": "docker compose down",
-        "docker:logs": "docker compose logs -f"
+        "docker:logs": "docker compose logs -f",
+        "simulate:load": "node test/autocannon_simulation.js"
+    },
+    "dependencies": {
+        "autocannon": "^8.0.0"
     }
 }

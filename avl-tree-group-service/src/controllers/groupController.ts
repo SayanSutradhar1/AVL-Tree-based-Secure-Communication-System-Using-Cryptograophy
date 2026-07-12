@@ -144,8 +144,8 @@ export const rekeyGroupEndpoint = handle(async (req, res) => {
     return;
   }
 
-  await group.rekeyGroup();
-  const snap = group.toSnapshot();
+  const updatedGroup = await groupService.rekeyGroup(groupId);
+  const snap = updatedGroup.toSnapshot();
 
   // Broadcast to all sockets already in this room
   getIO()?.to(`group:${groupId}`).emit("group:updated", snap);
