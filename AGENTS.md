@@ -29,10 +29,11 @@ Standard binary trees can become unbalanced, leading to a height of $O(N)$. In a
 
 ## 2. Directory Structure & Key Code References
 
-The workspace is divided into three primary sub-projects:
-1. **[avl-tree-group-service](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-group-service)**: The Node.js/TypeScript backend service.
+The workspace is divided into four primary sub-projects:
+1. **[avl-tree-group-service](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-group-service)**: The Node.js/TypeScript backend group management & AVL Tree service.
 2. **[avl-tree-auth-service](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-auth-service)**: The Node.js/TypeScript JWT authentication service.
-3. **[client](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/client)**: The React/Vite/TypeScript frontend web application.
+3. **[avl-tree-file-transfer-service](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service)**: The Node.js/TypeScript chunk-based secure file transfer service.
+4. **[client](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/client)**: The React/Vite/TypeScript frontend web application.
 
 Here is the structural map of the project with absolute links to key files:
 
@@ -56,6 +57,21 @@ Here is the structural map of the project with absolute links to key files:
 - **[authController.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-auth-service/src/controllers/authController.ts)**: Register, login, and verify logic using `bcryptjs` and `jsonwebtoken`.
 - **[authMiddleware.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-auth-service/src/middleware/authMiddleware.ts)**: JWT validation middleware.
 - **[User.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-auth-service/src/models/User.ts)**: User schema and model with password hashing compatibility.
+
+### File Transfer Service Structure (`avl-tree-file-transfer-service`)
+- **[server.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/server.ts)**: Entry point initializing Express, CORS, and starting the HTTP server.
+- **Routes & Controllers (`src/routes`, `src/controllers`)**:
+  - **[uploadRoutes.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/routes/uploadRoutes.ts)** & **[uploadController.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/controllers/uploadController.ts)**: Handlers for upload initialization, secure chunk uploading, cancellation, completion (merging), and group rekeying.
+  - **[downloadRoutes.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/routes/downloadRoutes.ts)** & **[downloadController.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/controllers/downloadController.ts)**: Handlers for listing files shared in a group and streaming/downloading files.
+- **Database Models (`src/models`)**:
+  - **[FileMetadata.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/models/FileMetadata.ts)**: Stores metadata of completed/merged files, including size, filename, checksum, and an authorized members list snapshot.
+  - **[UploadSession.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/models/UploadSession.ts)**: Stores active chunk-upload session states, including keys, keyEpoch, server RSA keys, and chunk index tracking.
+- **Service Layers (`src/services`)**:
+  - **[uploadService.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/services/uploadService.ts)**: Coordinates session creation, GCM encryption of uploaded chunks, and key rotation/rekeying of active sessions.
+  - **[mergeService.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/services/mergeService.ts)**: Decrypts chunk files on-the-fly, joins them, verifies the total file SHA-256 hash, and saves the final [FileMetadata](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/models/FileMetadata.ts).
+  - **[downloadService.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/services/downloadService.ts)**: Streams the decrypted file to the client with HTTP Range requests support.
+- **Middlewares (`src/middleware`)**:
+  - **[authMiddleware.ts](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/middleware/authMiddleware.ts)**: Performs JWT validation, plus **Forward Secrecy** verification (using balance-tree-balanced $O(\log N)$ AVL tree checking if the requester is currently in the group) and **Backward Secrecy** verification (ensuring the user was in the group at the time of file completion).
 
 ### Frontend Structure (`client`)
 - **[App.tsx](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/client/src/App.tsx)**: Main React routing entrypoint.
@@ -105,9 +121,33 @@ Here is a step-by-step trace of how the systems communicate and how cryptographi
    - It performs re-balancing rotations and re-derives parent keys from the modified path up to the root.
    - The group's `keyEpoch` is incremented. The departed user no longer has a leaf node in the tree and cannot compute any new internal keys or the new root master key (Forward Secrecy).
 
+6. **Chunk-Based File Uploading & Merge:**
+   - A client initiates upload via `POST /api/upload/init`. The server generates a random `fileKey`, encrypts it with the current AVL tree root `groupKey`, and starts a session.
+   - The client uploads chunks. For each chunk, the server receives the chunk, decrypts any transit encryption (if present), performs a SHA-256 integrity check, encrypts the chunk using `fileKey` under `AES-256-GCM`, appends the storage IV and tag, and writes it to disk.
+   - Upon uploading all chunks, the client calls `POST /api/upload/complete`. The service decrypts all chunks on-the-fly, streams them into a merged file, verifies the final file hash, saves a [FileMetadata](file:///C:/Users/HP/Documents/Projects/AVL_Tree_Based_Secure_Communication_Using_Cryptography/avl-tree-file-transfer-service/src/models/FileMetadata.ts) document mapping the file's authorized members to a snapshot of the current group members list, and triggers a group rekey.
+
+7. **File Downloading & Secrecy Checks:**
+   - The user calls `GET /api/download/:id`.
+   - The file transfer service checks the user's JWT.
+   - **Forward Secrecy check:** The service reconstructs the group's current AVL tree and verifies the user is *currently* in the tree ($O(\log N)$ operation). If they left the group, they cannot download.
+   - **Backward Secrecy check:** The service checks if the user's ID exists in the file's `authorizedMembers` array. If they joined the group *after* the file was uploaded, they cannot download it.
+
 ---
 
 ## 4. Run & Development Commands
+
+### Running via Workspace Root scripts
+From the root directory, you can run all services concurrently:
+- Client: `npm run client`
+- Group Service: `npm run group-service`
+- Auth Service: `npm run auth-service`
+- File Service: `npm run file-service`
+
+### Running with Docker Compose
+Ensure Docker is installed and running, then start the whole system:
+```bash
+docker compose up -d --build
+```
 
 ### Backend (`avl-tree-group-service`)
 1. **Install Dependencies:**
@@ -142,10 +182,36 @@ Here is a step-by-step trace of how the systems communicate and how cryptographi
    Create a `.env` file in the root of the auth folder:
    ```env
    PORT=5050
-   MONGODB_URI=mongodb+srv://sayan321x:sayan%4014273829!@cluster0.ivrgafy.mongodb.net/
+   MONGODB_URI=mongodb://127.0.0.1:27017/avl-secure-chat
    CLIENT_URL=http://localhost:5173
-   DB_NAME=test
+   DB_NAME=avl-secure-chat
    JWT_SECRET=your_jwt_secret
+   ```
+3. **Run Dev Server:**
+   ```bash
+   npm run dev
+   ```
+4. **Compile TypeScript:**
+   ```bash
+   npm run build
+   ```
+
+### File Transfer Service (`avl-tree-file-transfer-service`)
+1. **Install Dependencies:**
+   ```bash
+   cd avl-tree-file-transfer-service
+   npm install
+   ```
+2. **Environment Configuration:**
+   Create a `.env` file in the root of the file transfer folder:
+   ```env
+   PORT=5070
+   MONGODB_URI=mongodb://127.0.0.1:27017/avl-secure-chat
+   CLIENT_URL=http://localhost:5173
+   DB_NAME=avl-secure-chat
+   JWT_SECRET=your_jwt_secret
+   UPLOAD_DIR=./uploads
+   GROUP_SERVICE_URL=http://localhost:5000
    ```
 3. **Run Dev Server:**
    ```bash
@@ -183,3 +249,5 @@ When modifying this project, keep the following architectural invariants in mind
 - **Database Serialization:** The database stores `treeState` as a raw nested object. When updating the tree, always fetch the group, call `AVLTree.fromDBState(group.treeState)`, perform mutations on the tree instance, serialize it using `tree.toDBState()`, increment the `keyEpoch`, and save the group document.
 - **Real-Time Synchronicity:** Any operation that alters group memberships (Join/Leave/Delete) must broadcast a `group:updated` socket event containing the new serialized tree structure so the Admin UI and User UIs can react immediately.
 - **Message Decryption:** Never broadcast decrypted messages. Plaintext decryption must remain a private, single-socket request-response cycle.
+- **File Transfer Security & Secrecy:** Any modifications to file upload or download routes must respect the dual validation for Forward Secrecy ($O(\log N)$ AVL tree membership check) and Backward Secrecy (checking user inclusion in the `authorizedMembers` snapshot of the file).
+- **Active Session Rekeying:** Ensure that group membership changes (joins/leaves) trigger a rekeying API call to the file transfer service (`/api/upload/group/:groupId/rekey`) to keep active upload sessions key-synchronized with the new epoch group key.

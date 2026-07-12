@@ -13,59 +13,60 @@ Welcome to the **AVL Tree-Based Secure Communication System** project. The prima
   - **Backward Secrecy:** New users receive fresh keys and cannot decrypt historical messages.
   - **Forward Secrecy:** Departing users have their keys pruned and cannot decrypt future messages.
 - **Localized Rekeying:** The tree smartly updates only the affected branches (path to root) during join/leave events, avoiding full-tree re-hashes.
+- **Secure File Transfer:** Chunk-based secure file uploads/downloads with transit-layer RSA security, AES-256-GCM storage encryption, and dual-layered membership checking.
+
+---
 
 ## 🏗️ Core Services
 
-### `avl-tree-group-service`
-This is one of the primary backend services powering the logical key hierarchy. 
+The system is structured as a suite of microservices:
 
-- **Role:** Handles real-time group management, AVL tree construction, event-driven socket communication, and cryptographic persistence.
-- **Stack:** Node.js, Express, Socket.IO, TypeScript, MongoDB (Mongoose).
-- **Core Primitives:** Native Node `crypto` (`AES-256-CBC` for payload encryption, `HMAC-SHA256` for key derivation).
+1. **[avl-tree-group-service](./avl-tree-group-service)**: Handles real-time group management, AVL Tree construction and rotations, message encryption/decryption, and socket signaling.
+   - *Technical Docs:* [AVL Tree Theory](./avl-tree-group-service/AVL_TREE_ARCHITECTURE.md) | [Data Flow](./avl-tree-group-service/DATA_FLOW.md) | [High-Level Design](./avl-tree-group-service/HLD.md) | [Low-Level Design](./avl-tree-group-service/LLD.md)
+2. **[avl-tree-auth-service](./avl-tree-auth-service)**: Manages JWT authentication, token signing/verification, and user credentials.
+   - *Technical Docs:* [Auth Service README](./avl-tree-auth-service/README.md)
+3. **[avl-tree-file-transfer-service](./avl-tree-file-transfer-service)**: Manages secure chunk uploading, GCM chunk encryption, on-the-fly merging, and rekeying of upload sessions.
+   - *Technical Docs:* [File Transfer README](./avl-tree-file-transfer-service/README.md) | [High-Level Design](./avl-tree-file-transfer-service/HLD.md)
+4. **[client](./client)**: React/Vite web application that acts as the user & admin dashboard dashboard.
 
-#### Architecture Documentation
-For deep technical dives into how the core service works, please review the detailed architecture documents located inside the `avl-tree-group-service` directory:
+For details on containerization and container patterns, see the [Dockerization & Microservices Guide](./docker.md).
 
-1. **[AVL Tree Architecture Theory](./avl-tree-group-service/AVL_TREE_ARCHITECTURE.md)**: Explains the mathematical theory behind using an AVL Tree for cryptographic key hierarchies.
-2. **[Data Flow & Lifecycle](./avl-tree-group-service/DATA_FLOW.md)**: Traces the complete lifecycle of a user (Join, Message, Leave) through the system layers and details the secrecy properties.
-3. **[High-Level Design (HLD)](./avl-tree-group-service/HLD.md)**: Covers the multi-portal system architecture, core components, and non-functional requirements.
-4. **[Low-Level Design (LLD)](./avl-tree-group-service/LLD.md)**: Covers module responsibilities, database schemas, and step-by-step algorithms.
+---
 
 ## 🚀 Getting Started
 
-To get the core backend service running locally:
-
 ### Prerequisites
 - Node.js (v18+)
-- MongoDB instance (local or Atlas)
+- MongoDB (running locally or accessible via URI)
+- Docker & Docker Compose (optional, for containerized run)
 
-### Installation
-
-1. Clone the repository and navigate to the backend service directory:
-   ```bash
-   cd avl-tree-group-service
-   ```
-
-2. Install dependencies:
+### Method 1: Running Concurrently via Workspace Scripts
+From the repository root directory, you can run all services concurrently:
+1. **Install root dependencies:**
    ```bash
    npm install
    ```
+2. **Launch all services in development mode:**
+   - Run Client: `npm run client`
+   - Run Group Service: `npm run group-service`
+   - Run Auth Service: `npm run auth-service`
+   - Run File Transfer Service: `npm run file-service`
 
-3. Set up your environment variables by creating a `.env` file in the `avl-tree-group-service` directory:
-   ```env
-   PORT=5000
-   MONGODB_URI=mongodb://localhost:27017/avl-secure-chat
-   CLIENT_URL=your-client-side-url
-   DB_NAME=your-database-name
-   ```
+### Method 2: Running with Docker Compose
+To build and spin up all containers (including services and database) in the background:
+```bash
+docker compose up -d --build
+```
 
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
+### Method 3: Running Services Individually
+Navigate to any service directory (e.g., `avl-tree-group-service`), copy `.env.example` to `.env`, edit settings, and run:
+```bash
+npm install
+npm run dev
+```
 
-The backend server will start listening on the specified port, initializing the REST APIs and the Socket.IO event listeners.
+---
 
 ## 🔒 Security Note
 
-In this specific implementation, the AVL Tree calculation and message encryption/decryption are performed strictly on the **server-side** to provide a seamless Web and Admin experience. This enforces mathematical secrecy rules without leaking plaintext to broadcast channels.
+In this specific implementation, the AVL Tree calculation and message/file key derivation are performed strictly on the **server-side** to provide a seamless Web and Admin experience. This enforces mathematical secrecy rules without leaking plaintext to broadcast channels.
